@@ -240,15 +240,39 @@
   /* ===== Step 22: heroes everywhere ===== */
   main.card { position: relative; z-index: 1; }
   .overlay > .card, .modal, .empty { position: relative; }
-  .modal { padding-bottom: 54px; }
-  .hero-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-  #hero-back { z-index: 0; }
-  #hero-front { z-index: 8; }
-  #hero-view { position: absolute; z-index: 3; }
+  .modal { padding-bottom: 84px; }
+  /* Full-screen slanted accordion behind everything. It is the only part that reshuffles (once per page load). */
+  #backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #08090c; }
+  #backdrop[hidden] { display: none; }
+  #backdrop::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(14,15,19,.5), rgba(14,15,19,.7)); }
+  #backdrop .slicer { animation: bdIn .9s ease both; }
+  @keyframes bdIn { from { opacity: 0; } }
+  .slicer { position: absolute; top: 0; bottom: 0; left: -12vh; right: -12vh; display: flex; gap: 6px; }
+  .slice { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transform: skewX(-10deg); background: #14151b; cursor: pointer;
+    filter: brightness(.6) saturate(.85); transition: flex-grow .55s cubic-bezier(.2,.8,.2,1), filter .4s; }
+  .slice.on { flex-grow: 7; filter: none; }
+  .sl-in { position: absolute; top: 0; bottom: 0; left: -10vh; right: -10vh; transform: skewX(10deg); overflow: hidden;
+    background: radial-gradient(circle at 50% 30%, #3a1219, #0e0f13 75%); }
+  .sl-in::before { content: ""; position: absolute; inset: -30px; background: var(--u) center / cover; filter: blur(24px) brightness(.55) saturate(1.2); }
+  .sl-in img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  .sl-in img.fill { object-fit: cover; }
+  .sl-in img.fig { object-fit: contain; object-position: 50% 100%; padding-top: 4%; box-sizing: border-box; filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)); }
+  .sl-in.emoji { background: var(--g); display: flex; align-items: center; justify-content: center; }
+  .sl-in.emoji::before { display: none; }
+  .sl-emoji { position: relative; font-size: min(26vw, 30vh); opacity: .55; }
+  .strip { position: relative; height: 230px; margin-top: 14px; border-radius: 12px; overflow: hidden; background: #08090c; border: 1px solid var(--line); }
+  .strip .slicer { left: -26px; right: -26px; }
+  .strip .sl-in { left: -24px; right: -24px; }
+  .strip .sl-emoji { font-size: 90px; }
+  .strip.none { height: auto; overflow: visible; background: none; border: 0; }
+  .strip + .hbar { margin-top: 12px; }
+  .strip + .hbar .sub { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #auth, #space { background: rgba(24,26,33,.76); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  @media (prefers-reduced-motion: reduce) { .slice { transition: none; } #backdrop .slicer { animation: none; } }
   .viewer-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .hero { position: absolute; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; will-change: transform, opacity; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
+  .hero { position: absolute; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
   .hero.emo { line-height: 1; white-space: nowrap; }
-  .hero.soft { -webkit-mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); }
+  .hero.cut { clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); filter: none; }
   .peek { z-index: 4; opacity: .95; }
   #files-panel.nofolder { min-height: 170px; }
   .topbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -256,17 +280,10 @@
   .hbar + .status { margin-top: 8px; min-height: 0; } .hbar ~ .error { min-height: 0; margin-top: 4px; }
   .hbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
   .hbar .small { margin: 0; }
-  .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-top: 14px; }
-  .hcell { position: relative; padding: 8px 8px 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; text-align: center; }
-  .hcell img { display: block; width: 100%; height: 88px; object-fit: contain; }
-  .hname { margin-top: 4px; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hdel { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; font: inherit; font-size: 13px; line-height: 1; color: var(--text); background: rgba(14,15,19,.85); border: 1px solid #3a3d4a; border-radius: 6px; cursor: pointer; }
-  .hdel:hover { border-color: var(--red); color: #ff7b7b; }
 </style>
 </head>
 <body>
-<div id="hero-back" class="hero-layer" aria-hidden="true"></div>
-<div id="hero-front" class="hero-layer" aria-hidden="true"></div>
+<div id="backdrop" aria-hidden="true"></div>
 
 <!-- Login / sign up -->
 <main id="auth" class="card hidden">
@@ -344,7 +361,6 @@
   </div>
   <div class="viewer-main">
     <div id="viewer-body"></div>
-    <div id="hero-view" class="hero-layer" aria-hidden="true"></div>
   </div>
 </div>
 
@@ -484,7 +500,6 @@
 
   function openFolder(id) {
     selectedId = id;
-    tileSeeds.clear();
     sfxTone(520, 0.09, "triangle", 0.06);
     renderFolders();
     loadFiles();
@@ -537,7 +552,7 @@
         ? "No folders inside here yet. Add one above, or upload files on the right."
         : "No folders yet. Type a name above and press Add folder.");
       root.appendChild(emptyBox);
-      peek(emptyBox, { size: 84, corners: ["tr", "br"], out: 0.2 });
+      peek(emptyBox, { slot: "empty-folders", size: 84, corners: ["tr", "br"], out: 0.2 });
       return;
     }
     const grid = el("div", "tiles");
@@ -765,7 +780,7 @@
     const panel = $("files-panel");
     clearPeeks(panel);
     panel.classList.toggle("nofolder", !f);
-    if (!f) peek(panel, { size: 92, corners: ["br"], out: 0.12 });
+    if (!f) peek(panel, { slot: "empty-panel", size: 92, corners: ["br"], out: 0.12 });
   }
 
   async function loadFiles() {
@@ -846,7 +861,7 @@
       li.style.minHeight = "96px";
       li.textContent = "No files here yet. Press Upload files.";
       ul.appendChild(li);
-      peek(li, { size: 72, corners: ["tr", "br"], out: 0.1 });
+      peek(li, { slot: "empty-files", size: 72, corners: ["tr", "br"], out: 0.1 });
       return;
     }
     const mode = $("file-sort").value;
@@ -1133,7 +1148,7 @@
     $("alarm").classList.remove("hidden");
     const ac = $("alarm").firstElementChild;
     clearPeeks(ac);
-    peek(ac, { size: 100, corners: ["tr", "tl"], out: 0.55 });
+    peek(ac, { slot: "timer-popup", size: 100, corners: ["tr", "tl"], out: 0.55 });
   }
   function hidePrompt() { $("alarm").classList.add("hidden"); }
 
@@ -1418,9 +1433,9 @@
     document.body.appendChild(fx);
     if (ready) ready.then(() => {
       if (!fx.isConnected) return;
-      peek(fx, { size: 190, corner: "bl", out: 0.08 });
-      peek(fx, { size: 160, corner: "br", out: 0.08 });
-      peek(fx, { size: 120, corner: "tr", out: 0.08 });
+      peek(fx, { slot: "welcome-a", size: 190, corner: "bl", out: 0.08 });
+      peek(fx, { slot: "welcome-b", size: 160, corner: "br", out: 0.08 });
+      peek(fx, { slot: "welcome-c", size: 120, corner: "tr", out: 0.08 });
     });
     sfxWhoosh();
     setTimeout(sfxBoom, 180);
@@ -1469,18 +1484,20 @@
       () => document.body.classList.contains("comic"),
       (v) => { document.body.classList.toggle("comic", v); localStorage.setItem("study_comic", v ? "on" : "off"); }));
     const hon = flag("study_heroes", "off");
-    card.appendChild(settingRow("Heroes everywhere", "Your character pictures pop up in random places all over the site.",
+    card.appendChild(settingRow("Heroes", "Your pictures sit in fixed spots on folders and popups. They never move. Open files stay clean.",
       hon.get, (v) => { hon.set(v); heroApply(); heroRedraw(); }));
-    const hfl = flag("study_heroes_files", "off");
-    card.appendChild(settingRow("Heroes over open files", "Also float over PDFs and images while you study. Turn off if they distract you.",
-      hfl.get, (v) => { hfl.set(v); heroApply(); }));
+    const bg = flag("study_bg", "off");
+    card.appendChild(settingRow("Background slider", "Your pictures as a full-screen slanted slider behind the page.",
+      bg.get, (v) => { bg.set(v); buildBackdrop("keep"); }));
+    card.appendChild(settingRow("Keep background order", "Off: the slices reshuffle when you open or refresh the page. On: they stay exactly as they are.",
+      bgLocked, (v) => localStorage.setItem("study_bg_lock", v ? "on" : "off")));
     card.appendChild(heroAmountRow());
     card.appendChild(heroManageRow());
     ov.appendChild(card);
     ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
     document.body.appendChild(ov);
     settingsOv = ov;
-    peek(card, { size: 84, corners: ["br"], out: 0.1 });
+    peek(card, { slot: "settings-popup", size: 84, corners: ["br"], out: 0.1 });
   }
   $("settings-btn").addEventListener("click", openSettings);
   $("settings-auth").addEventListener("click", openSettings);
@@ -1502,27 +1519,23 @@
   let heroes = [];            // your uploaded pictures: {id, name, mime, url}
   let heroLoadError = "";
   let foldersLoaded = false;
-  const tileSeeds = new Map(); // folder id -> which hero sits on its tile (re-rolled whenever you open a folder)
   const EMOJI_HEROES = ["\uD83D\uDEE1\uFE0F", "\u26A1", "\uD83D\uDD77\uFE0F", "\uD83D\uDD28", "\uD83E\uDDB8", "\u2B50", "\uD83D\uDCA5"];
   const HERO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
   const HERO_MAX = 5 * 1024 * 1024;
   const AMOUNTS = ["few", "normal", "lots"];
-  const AMOUNT_X = { few: 0.5, normal: 1, lots: 2 };
+  const SLICES = { few: 3, normal: 5, lots: 7 };
   const heroOn = () => localStorage.getItem("study_heroes") !== "off";
-  const heroOverFiles = () => localStorage.getItem("study_heroes_files") !== "off";
   const heroAmount = () => (AMOUNTS.indexOf(localStorage.getItem("study_heroes_amount")) >= 0 ? localStorage.getItem("study_heroes_amount") : "normal");
-  const viewerOpen = () => !$("viewer").classList.contains("hidden");
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const randomHero = () => (heroes.length ? pick(heroes) : { emoji: pick(EMOJI_HEROES) });
 
   // One hero element: your picture, or an emoji stand-in until you upload some
   function heroEl(h, size) {
     let n;
     if (h && h.url) {
       n = document.createElement("img");
-      n.className = "hero" + (h.mime === "image/jpeg" ? " soft" : "");
+      n.className = "hero" + (h.mime === "image/jpeg" ? " cut" : "");
       n.alt = "";
       n.draggable = false;
       n.style.height = size + "px";
@@ -1551,7 +1564,7 @@
       heroLoadError = "";
       heroes.forEach((c) => { const i = new Image(); i.src = c.url; });
       heroesChanged();
-    }).catch((err) => { heroLoadError = err.message || "Couldn't load your pictures."; });
+    }).catch((err) => { heroLoadError = err.message || "Couldn't load your pictures."; if (!$("backdrop").firstChild) buildBackdrop(); });
   }
 
   function heroRedraw() { // re-draw the spots that carry a hero (tiles, empty screens)
@@ -1562,8 +1575,8 @@
     }
   }
   function heroesChanged() {
-    tileSeeds.clear();
-    heroApply();
+    const sig = heroes.map((c) => c.id).join(",");
+    if (sig !== heroSig || !$("backdrop").firstChild) { heroSig = sig; buildBackdrop(); } else refreshBackdropUrls(); // same pictures: only swap in fresh links, never reshuffle
     heroRedraw();
   }
 
@@ -1571,105 +1584,148 @@
     heroes = [];
     heroLoadError = "";
     foldersLoaded = false;
-    tileSeeds.clear();
+    heroSig = "";
     closeSettings();
     document.querySelectorAll(".peek").forEach((n) => n.remove());
-    heroApply();
+    buildBackdrop();
   }
 
-  // Heroes that pop in at random places, drift, then fade away and show up somewhere else
-  function roamer(layer, cfg) {
-    let timer = null;
-    const limit = () => Math.max(1, Math.round(cfg.max * AMOUNT_X[heroAmount()]));
-    function spawn() {
-      if (!heroOn() || !cfg.enabled() || layer.childElementCount >= limit()) return;
-      const vmin = Math.min(window.innerWidth, window.innerHeight);
-      const size = Math.round(Math.min(rnd(cfg.size[0], cfg.size[1]), vmin * 0.45));
-      const node = heroEl(randomHero(), size);
-      const flip = Math.random() < 0.5 ? -1 : 1;
-      const rot = rnd(-18, 18);
-      const o = rnd(cfg.opacity[0], cfg.opacity[1]);
-      const life = rnd(cfg.life[0], cfg.life[1]);
-      const tf = (x, y, sc, r) => "translate(" + x + "px," + y + "px) scale(" + (sc * flip) + "," + sc + ") rotate(" + r + "deg)";
-      node.style.left = "calc(" + rnd(0, 100).toFixed(1) + "% - " + Math.round(size / 2) + "px)";
-      node.style.top = "calc(" + rnd(0, 100).toFixed(1) + "% - " + Math.round(size / 2) + "px)";
-      node.style.opacity = "0";
-      node.style.transform = tf(0, 0, 1, rot);
-      layer.appendChild(node);
-      if (!node.animate) { node.style.opacity = String(o); setTimeout(() => node.remove(), life); return; }
-      const still = calm();
-      const dx = still ? 0 : rnd(-70, 70), dy = still ? 0 : rnd(-60, 60);
-      const r2 = rot + (still ? 0 : rnd(-10, 10));
-      const frames = still ? [
-        { opacity: 0 }, { opacity: o, offset: 0.15 }, { opacity: o, offset: 0.85 }, { opacity: 0 }
-      ] : [
-        { opacity: 0, transform: tf(0, 30, 0.5, rot - 14) },
-        { opacity: o, transform: tf(0, 0, 1, rot), offset: 0.12 },
-        { opacity: o, transform: tf(dx, dy, 1.04, r2), offset: 0.88 },
-        { opacity: 0, transform: tf(dx, dy - 20, 0.9, r2) }
-      ];
-      node.animate(frames, { duration: life, easing: "ease-in-out" }).onfinish = () => node.remove();
-    }
-    function tick() {
-      timer = setTimeout(tick, rnd(cfg.gap[0], cfg.gap[1]));
-      if (!document.hidden) spawn();
-    }
-    return {
-      start() { if (!timer) timer = setTimeout(tick, rnd(cfg.gap[0], cfg.gap[1])); },
-      clear() { layer.textContent = ""; },
-      fill() { const n = limit(); for (let i = 0; i < n; i++) setTimeout(spawn, i * 450 + rnd(0, 300)); }
-    };
+  // ----- Fixed spots: the same slot always gets the same hero, same corner, same tilt. Nothing here moves or reshuffles. -----
+  function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function heroFor(slot) {
+    if (!heroes.length) return { emoji: EMOJI_HEROES[hash(slot) % EMOJI_HEROES.length] };
+    let best = heroes[0], bh = hash(slot + "|" + best.id);
+    heroes.forEach((c) => { const v = hash(slot + "|" + c.id); if (v < bh) { best = c; bh = v; } });
+    return best;
   }
-  const roamBack = roamer($("hero-back"), { max: 5, size: [170, 320], opacity: [0.1, 0.2], life: [24000, 40000], gap: [3000, 6000], enabled: () => !viewerOpen() });
-  const roamFront = roamer($("hero-front"), { max: 3, size: [70, 140], opacity: [0.55, 0.85], life: [9000, 16000], gap: [2500, 6000], enabled: () => !viewerOpen() });
-  const roamView = roamer($("hero-view"), { max: 3, size: [60, 120], opacity: [0.35, 0.6], life: [9000, 15000], gap: [2000, 5000], enabled: () => viewerOpen() && heroOverFiles() });
-
-  function heroApply() { // call after anything that changes where or whether heroes show
-    [roamBack, roamFront, roamView].forEach((r) => r.clear());
-    if (!heroOn()) { document.querySelectorAll(".peek").forEach((n) => n.remove()); return; }
-    if (viewerOpen()) roamView.fill(); else { roamBack.fill(); roamFront.fill(); }
-  }
-
-  // A hero peeking in from a corner of a box (popups, empty screens, folder tiles)
   function clearPeeks(parent) { if (parent) parent.querySelectorAll(":scope > .peek").forEach((n) => n.remove()); }
-  function peek(parent, o) {
+  function peek(parent, o) { // a hero peeking in from a corner of a box (popups, empty screens, folder tiles)
     if (!parent || !heroOn()) return;
-    const size = o.size || 70;
-    const n = heroEl(o.hero || randomHero(), size);
+    const slot = o.slot || "peek", h = hash(slot), size = o.size || 70;
+    const n = heroEl(o.hero || heroFor(slot), size);
     n.classList.add("peek");
-    const corner = o.corner || pick(o.corners || ["tr", "br", "bl", "tl"]);
+    const list = o.corners || ["tr", "br", "bl", "tl"];
+    const corner = o.corner || list[h % list.length];
     const out = Math.round(size * (o.out === undefined ? 0.3 : o.out));
     n.style[corner[0] === "t" ? "top" : "bottom"] = (-out) + "px";
-    n.style[corner[1] === "l" ? "left" : "right"] = (-out + Math.round(rnd(0, 10))) + "px";
-    const base = "rotate(" + rnd(-16, 16).toFixed(1) + "deg) scaleX(" + (Math.random() < 0.5 ? -1 : 1) + ")";
-    n.style.transform = base;
+    n.style[corner[1] === "l" ? "left" : "right"] = (-out + ((h >>> 5) % 10)) + "px";
+    n.style.transform = "rotate(" + (((h >>> 9) % 33) - 16) + "deg) scaleX(" + (((h >>> 15) & 1) ? -1 : 1) + ")";
     parent.appendChild(n);
-    if (n.animate && !calm()) {
-      n.animate([{ opacity: 0, transform: base + " translateY(18px) scale(.6)" }, { opacity: 1, transform: base }],
-        { duration: 480, easing: "cubic-bezier(.2,1.4,.4,1)" });
-    }
   }
-
   function tileSticker(shape, id) { // your own pictures only; the folder already has its emoji icon
     if (!heroes.length || !heroOn()) return;
-    let s = tileSeeds.get(id);
-    if (!s) { s = { i: Math.floor(Math.random() * 1e6), corner: pick(["br", "bl", "tr"]) }; tileSeeds.set(id, s); }
-    peek(shape, { hero: heroes[s.i % heroes.length], corner: s.corner, size: 52, out: 0.3 });
+    peek(shape, { slot: "tile:" + id, corners: ["br", "bl", "tr"], size: 52, out: 0.3 });
+  }
+
+  // ----- Slanted accordion slider (used for the full-screen background and for the picker in the Heroes popup) -----
+  const GRADS = ["linear-gradient(160deg,#5b1620,#14151b)", "linear-gradient(160deg,#6b4a0b,#14151b)", "linear-gradient(160deg,#1c2f5e,#14151b)",
+    "linear-gradient(160deg,#3d1c5e,#14151b)", "linear-gradient(160deg,#0f4a3a,#14151b)", "linear-gradient(160deg,#5e2a1c,#14151b)", "linear-gradient(160deg,#243b55,#14151b)"];
+  const cssUrl = (u) => 'url("' + String(u).replace(/"/g, "%22") + '")';
+  const FOCUS = ["50% 20%", "30% 20%", "70% 20%"];
+
+  function sliceEl(h, i) {
+    const s = el("div", "slice");
+    const inn = el("div", "sl-in");
+    if (h.url) {
+      inn.dataset.hid = h.id;
+      inn.style.setProperty("--u", cssUrl(h.url));
+      const img = document.createElement("img");
+      img.alt = "";
+      img.draggable = false;
+      img.className = h.mime === "image/jpeg" ? "fill" : "fig"; // photos fill the slice; PNG/WebP cut-outs stand in it on a blurred copy of themselves
+      img.style.objectPosition = FOCUS[i % 3];
+      img.addEventListener("error", staleHeroes);
+      img.src = h.url;
+      inn.appendChild(img);
+    } else {
+      inn.classList.add("emoji");
+      inn.style.setProperty("--g", GRADS[i % GRADS.length]);
+      inn.appendChild(el("span", "sl-emoji", h.emoji));
+    }
+    s.appendChild(inn);
+    return s;
+  }
+
+  function slicer(root, list, o) { // one slice is open; hover (mouse) or tap opens another
+    root.textContent = "";
+    const items = list.map((h, i) => ({ h, s: sliceEl(h, i) }));
+    const set = (i) => {
+      items.forEach((x, j) => x.s.classList.toggle("on", j === i));
+      if (o.onPick) o.onPick(i, items[i].h);
+    };
+    items.forEach((x, i) => {
+      root.appendChild(x.s);
+      x.s.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") set(i); });
+      x.s.addEventListener("click", () => set(i));
+    });
+    if (items.length) set(Math.min(o.start || 0, items.length - 1));
+  }
+
+  // ----- Full-screen background. Order is picked once per page load (or when you press Shuffle), then it stays put. -----
+  const bgOn = () => heroOn() && localStorage.getItem("study_bg") !== "off";
+  const bgLocked = () => localStorage.getItem("study_bg_lock") === "on";
+  let heroSig = "";
+  function shuffled(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+
+  // mode: undefined = shuffle unless "Keep background order" is on; "keep" = reuse the saved order; "force" = shuffle now
+  function buildBackdrop(mode) {
+    const box = $("backdrop");
+    box.textContent = "";
+    box.hidden = !bgOn();
+    if (!bgOn()) return;
+    const n = Math.min(SLICES[heroAmount()], window.innerWidth < 640 ? 4 : 99);
+    const reuse = mode === "keep" || (mode !== "force" && bgLocked());
+    let pool;
+    if (heroes.length) {
+      const byId = new Map(heroes.map((c) => [c.id, c]));
+      pool = reuse ? readJSON("study_bg_order", []).map((id) => byId.get(id)).filter(Boolean) : [];
+      shuffled(heroes).forEach((c) => { if (pool.indexOf(c) < 0) pool.push(c); });
+    } else {
+      pool = shuffled(EMOJI_HEROES.map((e) => ({ emoji: e })));
+    }
+    const list = [];
+    for (let i = 0; i < n; i++) list.push(pool[i % pool.length]);
+    let start = reuse ? Number(localStorage.getItem("study_bg_start")) || 0 : Math.floor(Math.random() * list.length);
+    const pin = localStorage.getItem("study_bg_pin");
+    const pinned = pin && heroes.find((c) => c.id === pin);
+    if (pinned) {
+      let k = list.indexOf(pinned);
+      if (k < 0) { k = Math.floor(list.length / 2); list[k] = pinned; }
+      start = k;
+    }
+    if (heroes.length) { localStorage.setItem("study_bg_order", JSON.stringify(list.map((h) => h.id))); localStorage.setItem("study_bg_start", String(start)); }
+    const sl = el("div", "slicer");
+    box.appendChild(sl);
+    slicer(sl, list, { start });
+  }
+  function refreshBackdropUrls() { // picture links expire after 6 hours; swap in the new ones without touching the layout
+    heroes.forEach((c) => {
+      document.querySelectorAll('#backdrop [data-hid="' + c.id + '"]').forEach((inn) => {
+        inn.style.setProperty("--u", cssUrl(c.url));
+        const img = inn.querySelector("img");
+        if (img && img.src !== c.url) img.src = c.url;
+      });
+    });
+  }
+  function heroApply() { // call after anything that changes whether heroes show
+    if (!heroOn()) document.querySelectorAll(".peek").forEach((n) => n.remove());
+    buildBackdrop("keep");
   }
 
   // Settings rows
   function heroAmountRow() {
     const row = el("div", "setrow");
     const txt = el("div");
-    txt.appendChild(el("b", "", "How many heroes"));
-    txt.appendChild(el("div", "sub", "Few, Normal or Lots. Tap to change."));
+    txt.appendChild(el("b", "", "Background slices"));
+    txt.appendChild(el("div", "sub", "Few (3), Normal (5) or Lots (7). Tap to change."));
     const btn = el("button", "ghost tog");
     btn.type = "button";
     const paint = () => { const a = heroAmount(); btn.textContent = a.charAt(0).toUpperCase() + a.slice(1); };
     btn.addEventListener("click", () => {
       localStorage.setItem("study_heroes_amount", AMOUNTS[(AMOUNTS.indexOf(heroAmount()) + 1) % AMOUNTS.length]);
       paint();
-      heroApply();
+      buildBackdrop("keep");
     });
     paint();
     row.append(txt, btn);
@@ -1679,7 +1735,7 @@
     const row = el("div", "setrow");
     const txt = el("div");
     txt.appendChild(el("b", "", "Your hero pictures"));
-    txt.appendChild(el("div", "sub", "Upload or delete the pictures used everywhere."));
+    txt.appendChild(el("div", "sub", "Upload, delete or spotlight the pictures."));
     const btn = el("button", "ghost", "Open");
     btn.type = "button";
     btn.addEventListener("click", openHeroes);
@@ -1699,11 +1755,11 @@
     close.addEventListener("click", closeSettings);
     head.appendChild(close);
     card.appendChild(head);
-    card.appendChild(el("p", "sub", "Upload your own character pictures. PNG or WebP cut-outs with a transparent background look best. Up to 5 MB each and 40 in total. They pop up in random places all over the site, even over your open files."));
+    card.appendChild(el("p", "sub", "Upload your own character pictures. PNG or WebP cut-outs with a transparent background look best. Up to 5 MB each and 40 in total. Hover or tap a slice to open it. Spotlight keeps one picture wide open in the background."));
     const bar = el("div", "hbar");
     const add = el("button", "primary small", "Add pictures");
     add.type = "button";
-    const shuffle = el("button", "ghost", "Shuffle now");
+    const shuffle = el("button", "ghost", "Shuffle background");
     shuffle.type = "button";
     const input = document.createElement("input");
     input.type = "file";
@@ -1714,46 +1770,59 @@
     const status = el("div", "status");
     const err = el("div", "error");
     err.setAttribute("role", "alert");
-    const grid = el("div", "hgrid");
-    card.append(bar, status, err, grid);
+    const strip = el("div", "strip");
+    const acts = el("div", "hbar");
+    const pickName = el("span", "sub", "");
+    const spot = el("button", "ghost", "Spotlight");
+    spot.type = "button";
+    const del = el("button", "ghost", "Delete");
+    del.type = "button";
+    acts.append(pickName, spot, del);
+    card.append(bar, status, err, strip, acts);
 
+    let sel = 0;
+    const pinned = () => localStorage.getItem("study_bg_pin") || "";
     function paint() {
-      grid.textContent = "";
       if (heroLoadError && !heroes.length) err.textContent = heroLoadError;
+      strip.textContent = "";
+      strip.classList.toggle("none", !heroes.length);
+      acts.classList.toggle("hidden", !heroes.length);
       if (!heroes.length) {
-        grid.style.display = "block";
-        grid.appendChild(el("div", "empty", "No pictures yet. Until you add some, little emoji stand-ins appear instead."));
+        strip.appendChild(el("div", "empty", "No pictures yet. Until you add some, little emoji stand-ins appear instead."));
         return;
       }
-      grid.style.display = "";
-      heroes.forEach((h) => {
-        const cell = el("div", "hcell");
-        const img = document.createElement("img");
-        img.src = h.url;
-        img.alt = h.name;
-        const del = el("button", "hdel", "\u2715");
-        del.type = "button";
-        del.title = "Delete " + h.name;
-        del.setAttribute("aria-label", "Delete " + h.name);
-        del.addEventListener("click", async () => {
-          if (!confirm("Delete \"" + h.name + "\"?")) return;
-          err.textContent = "";
-          try {
-            await rpc("delete_character", { p_token: token(), p_id: h.id });
-            purgeQuietly();
-            await loadHeroes();
-          } catch (e) { err.textContent = e.message; }
-          if (settingsOv === ov) paint();
-        });
-        const nm = el("div", "hname", h.name);
-        nm.title = h.name;
-        cell.append(img, del, nm);
-        grid.appendChild(cell);
-      });
+      sel = Math.min(sel, heroes.length - 1);
+      const sl = el("div", "slicer");
+      strip.appendChild(sl);
+      slicer(sl, heroes, { start: sel, onPick: (i, h) => {
+        sel = i;
+        pickName.textContent = h.name;
+        pickName.title = h.name;
+        spot.textContent = pinned() === h.id ? "Remove spotlight" : "Spotlight";
+      } });
     }
+    spot.addEventListener("click", () => {
+      const h = heroes[sel];
+      if (!h) return;
+      if (pinned() === h.id) localStorage.removeItem("study_bg_pin"); else localStorage.setItem("study_bg_pin", h.id);
+      spot.textContent = pinned() === h.id ? "Remove spotlight" : "Spotlight";
+      buildBackdrop("keep");
+    });
+    del.addEventListener("click", async () => {
+      const h = heroes[sel];
+      if (!h || !confirm("Delete \"" + h.name + "\"?")) return;
+      err.textContent = "";
+      try {
+        await rpc("delete_character", { p_token: token(), p_id: h.id });
+        if (pinned() === h.id) localStorage.removeItem("study_bg_pin");
+        purgeQuietly();
+        await loadHeroes();
+      } catch (e) { err.textContent = e.message; }
+      if (settingsOv === ov) paint();
+    });
 
     add.addEventListener("click", () => input.click());
-    shuffle.addEventListener("click", () => { tileSeeds.clear(); heroApply(); heroRedraw(); });
+    shuffle.addEventListener("click", () => buildBackdrop("force"));
     input.addEventListener("change", async () => {
       err.textContent = "";
       for (const file of Array.from(input.files || [])) {
@@ -1788,12 +1857,11 @@
     ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
     document.body.appendChild(ov);
     settingsOv = ov;
-    peek(card, { size: 84, corners: ["br"], out: 0.1 });
+    peek(card, { slot: "heroes-popup", size: 84, corners: ["br"], out: 0.1 });
   }
   $("heroes-btn").addEventListener("click", openHeroes);
 
-  roamBack.start(); roamFront.start(); roamView.start();
-  heroApply();
+  if (!token()) buildBackdrop(); // signed-out: emoji slices right away. Signed-in: wait for your pictures so the layout is picked once.
   setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
 
   boot();
