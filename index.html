@@ -104,6 +104,27 @@
   #viewer-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
   #viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; }
   #viewer-body .msg { color: var(--muted); padding: 24px; text-align: center; }
+  .viewer-bar { flex-wrap: wrap; }
+  .clock { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; min-width: 44px; text-align: center; }
+  .timerbox { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+  #timer-min { width: 64px; padding: 6px 8px; }
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.78); padding: 20px; }
+  .overlay.hidden { display: none; }
+  #alarm-actions { display: grid; gap: 8px; margin-top: 18px; }
+  #alarm-actions button { width: 100%; margin: 0; padding: 12px; }
+  #stats-title { flex: 1; font-weight: 700; }
+  #stats-body { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
+  .stats-inner { max-width: 640px; margin: 0 auto; }
+  .scards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .scard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; text-align: center; }
+  .scard .sub { margin: 4px 0 0; }
+  .sbig { font-size: 22px; font-weight: 700; color: var(--gold); }
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 150px; margin-top: 12px; }
+  .bar { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 11px; color: var(--muted); }
+  .bar i { display: block; width: 100%; background: var(--red); border-radius: 4px 4px 0 0; }
+  .srow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+  .slabel { min-width: 0; overflow-wrap: anywhere; }
+  .sval { color: var(--gold); white-space: nowrap; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -135,7 +156,7 @@
       <h1 id="welcome">Welcome</h1>
       <p class="sub" style="margin:0">This is your space.</p>
     </div>
-    <button class="ghost" id="logout" type="button">Log out</button>
+    <div style="display:flex;gap:8px"><button class="ghost" id="stats-btn" type="button">Stats</button><button class="ghost" id="logout" type="button">Log out</button></div>
   </div>
   <div class="cols"><div>
   <div class="addbar">
@@ -152,10 +173,8 @@
     <div id="files-actions" class="hidden">
       <input type="file" id="file-input" multiple hidden>
       <button class="primary small" id="upload-btn" type="button">Upload files</button>
-      <button class="ghost small" id="diag-btn" type="button" style="margin-left:8px">Test storage</button>
     </div>
     <div class="status" id="upload-status"></div>
-    <pre id="diag-out" class="hidden" style="white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:10px;user-select:text"></pre>
     <div class="error" id="file-error" role="alert" style="margin-top:4px"></div>
     <ul id="files" class="filelist"></ul>
   </section>
@@ -166,10 +185,32 @@
 <div id="viewer" class="viewer hidden">
   <div class="viewer-bar">
     <span id="viewer-title"></span>
+    <span class="clock" id="viewer-clock" title="Time studied in this file (counts only while this tab is visible)">0:00</span>
+    <span class="timerbox"><input id="timer-min" type="number" min="1" max="240" value="25" aria-label="Timer minutes"> min
+      <button class="ghost" id="timer-btn" type="button">Start timer</button>
+      <span class="clock" id="timer-left"></span></span>
     <button class="ghost" id="viewer-download" type="button">Download</button>
     <button class="ghost" id="viewer-close" type="button">Close</button>
   </div>
   <div id="viewer-body"></div>
+</div>
+
+<!-- Stats screen -->
+<div id="stats" class="viewer hidden">
+  <div class="viewer-bar">
+    <span id="stats-title">Study stats</span>
+    <button class="ghost" id="stats-close" type="button">Close</button>
+  </div>
+  <div id="stats-body"></div>
+</div>
+
+<!-- Timer / break popup -->
+<div id="alarm" class="overlay hidden" role="alertdialog" aria-live="assertive">
+  <div class="card" style="max-width:420px;text-align:center">
+    <h1 id="alarm-title"></h1>
+    <p class="sub" id="alarm-msg"></p>
+    <div id="alarm-actions"></div>
+  </div>
 </div>
 
 <script>
@@ -528,6 +569,7 @@
     loading.textContent = "Opening...";
     body.appendChild(loading);
     $("viewer").classList.remove("hidden");
+    startStudy(f);
     try {
       const v = await api({ action: "view-url", file_id: f.id });
       if (currentFile !== f) return;
@@ -559,6 +601,7 @@
   }
 
   function closeViewer() {
+    endStudy();
     currentFile = null;
     $("viewer-body").textContent = "";
     $("viewer").classList.add("hidden");
@@ -601,15 +644,281 @@
     }
   }
 
-  $("diag-btn").addEventListener("click", async () => {
-    const out = $("diag-out");
-    out.classList.remove("hidden");
-    out.textContent = "Testing...";
-    try {
-      out.textContent = JSON.stringify(await api({ action: "diagnose" }), null, 2);
-    } catch (err) {
-      out.textContent = err.message;
+  // ---------- Study tracking, timer, breaks and stats ----------
+  const fmtClock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const fmtDur = (s) => (s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + "h " + Math.round((s % 3600) / 60) + "m");
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  let sess = null;          // current study session {id, pending}
+  let studySecs = 0;        // seconds studied in this file (only while the tab is visible)
+  let phase = "study";      // study | alarm | break | after
+  let loopId = null;
+  let ringId = null;
+  let breakEnd = 0;
+  let audioCtx = null;
+  const timer = { end: 0, mins: parseInt(localStorage.getItem("study_timer_min"), 10) || 25 };
+  $("timer-min").value = timer.mins;
+
+  // Sends studied seconds to the database (the server caps them by real elapsed time)
+  function sendTick(s, keepalive) {
+    if (!s || !s.id || s.pending <= 0) return;
+    const d = s.pending;
+    s.pending = 0;
+    fetch(SB_URL + "/rest/v1/rpc/tick_session", {
+      method: "POST",
+      keepalive: !!keepalive,
+      headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY },
+      body: JSON.stringify({ p_token: token(), p_session_id: s.id, p_delta: d })
+    }).catch(() => {});
+  }
+  const flushSession = (keepalive) => sendTick(sess, keepalive);
+
+  function startStudy(f) {
+    endStudy();
+    const mine = { id: null, pending: 0 };
+    sess = mine;
+    studySecs = 0;
+    phase = "study";
+    $("viewer-clock").textContent = "0:00";
+    rpc("start_session", { p_token: token(), p_file_id: f.id })
+      .then((id) => { mine.id = id; sendTick(mine, false); })
+      .catch(() => {});
+    loopId = setInterval(onSecond, 1000);
+  }
+
+  function endStudy() {
+    flushSession(false);
+    if (loopId) clearInterval(loopId);
+    loopId = null;
+    sess = null;
+    stopRinging();
+    hidePrompt();
+    timer.end = 0;
+    breakEnd = 0;
+    phase = "study";
+    $("timer-left").textContent = "";
+    setTimerUi(false);
+    document.title = "Study Space";
+  }
+
+  function onSecond() {
+    if (!sess) return;
+    const now = Date.now();
+    if (phase === "study") {
+      if (timer.end) {
+        const left = Math.ceil((timer.end - now) / 1000);
+        if (left <= 0) { timerDone(); return; }
+        $("timer-left").textContent = fmtClock(left);
+      }
+      if (document.visibilityState === "visible") {
+        studySecs++;
+        sess.pending++;
+        $("viewer-clock").textContent = fmtClock(studySecs);
+        if (sess.pending >= 15) flushSession(false);
+      }
+    } else if (phase === "break") {
+      const left = Math.ceil((breakEnd - now) / 1000);
+      if (left <= 0) { breakDone(); return; }
+      $("alarm-msg").textContent = "Back in " + fmtClock(left) + ". Stand up, stretch, drink some water.";
     }
+  }
+
+  // ----- sound (a simple generated chime) -----
+  function ensureAudio() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) {}
+  }
+  function beep() {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    [0, 0.35, 0.7].forEach((off) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t0 + off);
+      g.gain.exponentialRampToValueAtTime(0.4, t0 + off + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.28);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start(t0 + off);
+      o.stop(t0 + off + 0.3);
+    });
+  }
+  function startRinging() {
+    stopRinging();
+    let n = 0;
+    beep();
+    ringId = setInterval(() => { if (++n >= 8) stopRinging(); else beep(); }, 4000);
+  }
+  function stopRinging() {
+    if (ringId) clearInterval(ringId);
+    ringId = null;
+  }
+
+  // ----- popup used for "time's up", break and "break over" -----
+  function showPrompt(title, msg, actions) {
+    $("alarm-title").textContent = title;
+    $("alarm-msg").textContent = msg;
+    const box = $("alarm-actions");
+    box.textContent = "";
+    actions.forEach((a) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = a.primary ? "primary" : "ghost";
+      b.textContent = a.label;
+      b.addEventListener("click", a.fn);
+      box.appendChild(b);
+    });
+    $("alarm").classList.remove("hidden");
+  }
+  function hidePrompt() { $("alarm").classList.add("hidden"); }
+
+  function setTimerUi(running) {
+    $("timer-btn").textContent = running ? "Stop timer" : "Start timer";
+    $("timer-min").disabled = running;
+  }
+
+  function startRound(minutes) {
+    hidePrompt();
+    stopRinging();
+    phase = "study";
+    timer.end = Date.now() + minutes * 60000;
+    $("timer-left").textContent = fmtClock(minutes * 60);
+    setTimerUi(true);
+    document.title = "Study Space";
+  }
+
+  function timerDone() {
+    timer.end = 0;
+    $("timer-left").textContent = "";
+    setTimerUi(false);
+    phase = "alarm";
+    flushSession(false);
+    showPrompt("Time's up!", "Your " + timer.mins + " minutes are over. Time to stop and rest.", [
+      { label: "Take a 5 minute break", primary: true, fn: () => startBreak(5) },
+      { label: "5 more minutes", fn: () => startRound(5) },
+      { label: "Close this file", fn: closeViewer }
+    ]);
+    startRinging();
+    document.title = "Time to rest! - Study Space";
+    if (document.hidden && window.Notification && Notification.permission === "granted") {
+      try { new Notification("Time's up!", { body: "Stop and take a break." }); } catch (e) {}
+    }
+  }
+
+  function startBreak(minutes) {
+    stopRinging();
+    phase = "break";
+    breakEnd = Date.now() + minutes * 60000;
+    showPrompt("Break time", "Back in " + fmtClock(minutes * 60) + ". Stand up, stretch, drink some water.", [
+      { label: "End break early", fn: breakDone }
+    ]);
+    document.title = "Break - Study Space";
+  }
+
+  function breakDone() {
+    phase = "after";
+    beep();
+    document.title = "Study Space";
+    showPrompt("Break over", "Ready for another round?", [
+      { label: "Start another " + timer.mins + " minute round", primary: true, fn: () => startRound(timer.mins) },
+      { label: "Close this file", fn: closeViewer }
+    ]);
+  }
+
+  $("timer-btn").addEventListener("click", () => {
+    if (timer.end) {
+      timer.end = 0;
+      $("timer-left").textContent = "";
+      setTimerUi(false);
+      return;
+    }
+    const m = Math.min(240, Math.max(1, parseInt($("timer-min").value, 10) || 25));
+    $("timer-min").value = m;
+    timer.mins = m;
+    localStorage.setItem("study_timer_min", String(m));
+    ensureAudio();
+    if (window.Notification && Notification.permission === "default") Notification.requestPermission();
+    startRound(m);
+  });
+
+  // Save studied seconds when the tab is hidden or closed
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSession(true); });
+  window.addEventListener("pagehide", () => flushSession(true));
+
+  // ----- stats screen -----
+  function statRows(title, rows, labelFn) {
+    const wrap = el("div");
+    wrap.appendChild(el("h2", "", title));
+    if (!rows.length) {
+      wrap.appendChild(el("p", "sub", "Nothing yet. Open a file and study to see this."));
+      return wrap;
+    }
+    rows.forEach((r) => {
+      const row = el("div", "srow");
+      row.appendChild(el("span", "slabel", labelFn(r)));
+      row.appendChild(el("span", "sval", fmtDur(r.seconds)));
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+
+  function renderStats(body, s) {
+    body.textContent = "";
+    const inner = el("div", "stats-inner");
+    const days = s.days || [];
+    const week = days.reduce((a, d) => a + d.seconds, 0);
+    const cards = el("div", "scards");
+    [["Today", s.today], ["Last 7 days", week], ["All time", s.total]].forEach((pair) => {
+      const c = el("div", "scard");
+      c.appendChild(el("div", "sbig", fmtDur(pair[1])));
+      c.appendChild(el("div", "sub", pair[0]));
+      cards.appendChild(c);
+    });
+    inner.appendChild(cards);
+    inner.appendChild(el("h2", "", "Last 7 days"));
+    const max = Math.max(60, ...days.map((d) => d.seconds));
+    const bars = el("div", "bars");
+    days.forEach((d) => {
+      const b = el("div", "bar");
+      b.appendChild(el("span", "", d.seconds ? fmtDur(d.seconds) : ""));
+      const i = el("i");
+      i.style.height = Math.max(2, Math.round((d.seconds / max) * 100)) + "px";
+      b.appendChild(i);
+      b.appendChild(el("span", "", new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })));
+      bars.appendChild(b);
+    });
+    inner.appendChild(bars);
+    inner.appendChild(statRows("By folder", s.folders || [], (r) => r.name));
+    inner.appendChild(statRows("Most studied files", s.files || [], (r) =>
+      r.name + (r.folder ? " (" + r.folder + ")" : "") + (r.sessions > 1 ? ", " + r.sessions + " sessions" : "")));
+    body.appendChild(inner);
+  }
+
+  async function showStats() {
+    $("stats").classList.remove("hidden");
+    const body = $("stats-body");
+    body.textContent = "Loading...";
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      renderStats(body, await rpc("get_stats", { p_token: token(), p_tz: tz }));
+    } catch (err) {
+      body.textContent = err.message;
+    }
+  }
+  const closeStats = () => $("stats").classList.add("hidden");
+  $("stats-btn").addEventListener("click", showStats);
+  $("stats-close").addEventListener("click", closeStats);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("stats").classList.contains("hidden")) closeStats();
   });
 
   $("upload-btn").addEventListener("click", () => $("file-input").click());
