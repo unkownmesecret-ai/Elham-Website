@@ -8,7 +8,8 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 
 const s3 = new S3Client({
   region: "auto",
-  endpoint: "https://" + process.env.R2_ACCOUNT_ID + ".r2.cloudflarestorage.com",
+  // Buckets created in the EU jurisdiction need R2_ENDPOINT set to https://<account-id>.eu.r2.cloudflarestorage.com
+  endpoint: (process.env.R2_ENDPOINT || ("https://" + String(process.env.R2_ACCOUNT_ID || "").trim() + ".r2.cloudflarestorage.com")).trim(),
   credentials: {
     accessKeyId: process.env.R2_ACCESS_KEY_ID,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
