@@ -65,6 +65,26 @@
     margin-top: 24px; padding: 32px 16px; text-align: center; color: var(--muted);
     border: 1px dashed var(--line); border-radius: 8px;
   }
+  .addbar { display: flex; gap: 8px; margin-top: 22px; }
+  .addbar input { flex: 1; }
+  .addbar .primary { width: auto; margin: 0; padding: 11px 18px; }
+  .tree { list-style: none; margin: 0; padding: 0; }
+  .tree .tree { margin-left: 22px; border-left: 1px solid var(--line); padding-left: 8px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 5px 4px; border-radius: 6px; }
+  .row:hover { background: rgba(255,255,255,.04); }
+  .caret {
+    width: 24px; height: 24px; flex: none; padding: 0; font: inherit; line-height: 1;
+    color: var(--gold); background: transparent; border: 0; cursor: pointer;
+  }
+  .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .acts { display: flex; gap: 4px; opacity: .55; }
+  .row:hover .acts, .row:focus-within .acts { opacity: 1; }
+  .acts button {
+    padding: 4px 8px; font: inherit; font-size: 12px; color: var(--text);
+    background: transparent; border: 1px solid var(--line); border-radius: 5px; cursor: pointer;
+  }
+  .acts button:hover { border-color: var(--red); }
+  #folders { margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -98,7 +118,12 @@
     </div>
     <button class="ghost" id="logout" type="button">Log out</button>
   </div>
-  <div class="empty">No folders yet. They arrive in the next step.</div>
+  <div class="addbar">
+    <input id="new-folder" maxlength="60" placeholder="New folder name, e.g. CS101">
+    <button class="primary" id="add-folder" type="button">Add folder</button>
+  </div>
+  <div class="error" id="folder-error" role="alert"></div>
+  <div id="folders"></div>
 </main>
 
 <script>
@@ -145,6 +170,7 @@
     $("auth").classList.add("hidden");
     $("welcome").textContent = "Welcome, " + username;
     $("space").classList.remove("hidden");
+    loadFolders();
   }
 
   async function submit() {
@@ -188,6 +214,137 @@
     localStorage.removeItem(TOKEN_KEY);
     showAuth();
   }
+
+  // ---------- Folders ----------
+  let folders = [];
+  const openIds = new Set();
+  const token = () => localStorage.getItem(TOKEN_KEY);
+
+  function folderError(msg) { $("folder-error").textContent = msg || ""; }
+
+  async function loadFolders() {
+    try {
+      folders = (await rpc("list_folders", { p_token: token() })) || [];
+      folderError("");
+      renderFolders();
+    } catch (err) {
+      folderError(err.message);
+    }
+  }
+
+  function renderFolders() {
+    const root = $("folders");
+    root.textContent = "";
+    if (!folders.length) {
+      const p = document.createElement("div");
+      p.className = "empty";
+      p.textContent = "No folders yet. Type a name above and press Add folder.";
+      root.appendChild(p);
+      return;
+    }
+    const byParent = new Map();
+    folders.forEach((f) => {
+      const key = f.parent_id || "root";
+      if (!byParent.has(key)) byParent.set(key, []);
+      byParent.get(key).push(f);
+    });
+    root.appendChild(buildList("root", byParent));
+  }
+
+  function smallButton(label, title, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function buildList(key, byParent) {
+    const ul = document.createElement("ul");
+    ul.className = "tree";
+    (byParent.get(key) || []).forEach((f) => {
+      const li = document.createElement("li");
+      const kids = byParent.get(f.id) || [];
+      const isOpen = openIds.has(f.id);
+
+      const row = document.createElement("div");
+      row.className = "row";
+
+      const caret = document.createElement("button");
+      caret.type = "button";
+      caret.className = "caret";
+      caret.textContent = kids.length ? (isOpen ? "\u25BE" : "\u25B8") : "\u2022";
+      caret.title = isOpen ? "Collapse" : "Expand";
+      const toggle = () => {
+        if (!kids.length) return;
+        if (isOpen) openIds.delete(f.id); else openIds.add(f.id);
+        renderFolders();
+      };
+      caret.addEventListener("click", toggle);
+
+      const name = document.createElement("span");
+      name.className = "fname";
+      name.textContent = f.name;
+      name.addEventListener("click", toggle);
+
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(smallButton("+ Subfolder", "Add a folder inside this one", () => addFolder(f.id)));
+      acts.appendChild(smallButton("Rename", "Rename this folder", () => renameFolder(f)));
+      acts.appendChild(smallButton("Delete", "Delete this folder", () => deleteFolder(f, kids.length)));
+
+      row.append(caret, name, acts);
+      li.appendChild(row);
+      if (kids.length && isOpen) li.appendChild(buildList(f.id, byParent));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  async function addFolder(parentId) {
+    let name;
+    if (parentId) {
+      name = prompt("Subfolder name:");
+    } else {
+      name = $("new-folder").value;
+    }
+    name = (name || "").trim();
+    if (!name) return;
+    try {
+      await rpc("create_folder", { p_token: token(), p_name: name, p_parent_id: parentId || null });
+      if (parentId) openIds.add(parentId); else $("new-folder").value = "";
+      await loadFolders();
+    } catch (err) {
+      folderError(err.message);
+    }
+  }
+
+  async function renameFolder(f) {
+    const name = (prompt("Rename folder:", f.name) || "").trim();
+    if (!name || name === f.name) return;
+    try {
+      await rpc("rename_folder", { p_token: token(), p_id: f.id, p_name: name });
+      await loadFolders();
+    } catch (err) {
+      folderError(err.message);
+    }
+  }
+
+  async function deleteFolder(f, kidCount) {
+    const extra = kidCount ? " and everything inside it" : "";
+    if (!confirm("Delete \"" + f.name + "\"" + extra + "? This can't be undone.")) return;
+    try {
+      await rpc("delete_folder", { p_token: token(), p_id: f.id });
+      openIds.delete(f.id);
+      await loadFolders();
+    } catch (err) {
+      folderError(err.message);
+    }
+  }
+
+  $("add-folder").addEventListener("click", () => addFolder(null));
+  $("new-folder").addEventListener("keydown", (e) => { if (e.key === "Enter") addFolder(null); });
 
   $("tab-login").addEventListener("click", () => setMode("login"));
   $("tab-signup").addEventListener("click", () => setMode("signup"));
