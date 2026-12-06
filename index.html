@@ -191,6 +191,16 @@
   .sw.on { outline: 3px solid var(--gold); outline-offset: 1px; }
   .sw-icon { width: 34px; height: 34px; border-radius: 8px; }
   input[type="color"].sw { padding: 0; width: 28px; height: 28px; }
+  /* ===== Step 21: file categories ===== */
+  .ftools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 12px; font-size: 15px; color: var(--muted); }
+  .ftools.hidden { display: none; }
+  .ftools label { display: flex; align-items: center; gap: 6px; }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  .ftools input[type="checkbox"] { width: auto; accent-color: var(--red); }
+  .fbadge { flex: none; min-width: 42px; padding: 5px 4px; text-align: center; font-family: Bangers, Impact, sans-serif; font-size: 14px; letter-spacing: 1px; color: #fff; border: 2px solid #000; border-radius: 6px; box-shadow: 2px 2px 0 #000; }
+  .pin { flex: none; width: 26px; padding: 0; font-size: 20px; line-height: 1; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+  .pin.on, .pin:hover { color: var(--gold); }
+  .fgroup { display: block !important; margin-top: 14px; padding: 4px 2px !important; font-family: Bangers, Impact, sans-serif; letter-spacing: 1.5px; font-size: 18px; color: var(--gold); border-bottom: 2px solid var(--red) !important; animation: none !important; }
 </style>
 </head>
 <body>
@@ -245,6 +255,10 @@
     </div>
     <div class="status" id="upload-status"></div>
     <div class="error" id="file-error" role="alert" style="margin-top:4px"></div>
+    <div class="ftools hidden" id="ftools">
+      <label>Sort <select id="file-sort"><option value="new">Newest</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select></label>
+      <label><input type="checkbox" id="file-group"> Group by type</label>
+    </div>
     <ul id="files" class="filelist"></ul>
   </section>
   </div>
@@ -673,6 +687,7 @@
     $("files-title").textContent = f ? "Files in " + f.name : "Files";
     $("files-hint").classList.toggle("hidden", !!f);
     $("files-actions").classList.toggle("hidden", !f);
+    $("ftools").classList.toggle("hidden", !f);
     if (!f) { files = []; $("files").textContent = ""; fileError(""); }
   }
 
@@ -690,6 +705,60 @@
     }
   }
 
+  const CATS = {
+    pdf:     { label: "PDFs",          color: "#e23636", exts: ["pdf"] },
+    doc:     { label: "Documents",     color: "#1f6fe0", exts: ["doc", "docx", "odt", "rtf", "pages"] },
+    sheet:   { label: "Spreadsheets",  color: "#2fb36d", exts: ["xls", "xlsx", "xlsm", "csv", "ods", "numbers"] },
+    slides:  { label: "Slides",        color: "#f97316", exts: ["ppt", "pptx", "odp", "key"] },
+    image:   { label: "Images",        color: "#8b5cf6", exts: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "heic"] },
+    media:   { label: "Audio & video", color: "#ec4899", exts: ["mp4", "mov", "mkv", "webm", "mp3", "wav", "m4a", "ogg"] },
+    text:    { label: "Text & code",   color: "#14b8a6", exts: ["txt", "md", "json", "html", "css", "js", "py", "java", "c", "cpp", "sql", "xml"] },
+    archive: { label: "Archives",      color: "#d4a017", exts: ["zip", "rar", "7z", "tar", "gz"] },
+    other:   { label: "Other",         color: "#64748b", exts: [] }
+  };
+  function fileExt(f) { const i = f.name.lastIndexOf("."); return i > 0 ? f.name.slice(i + 1).toLowerCase() : ""; }
+  function fileCat(f) {
+    const ext = fileExt(f);
+    const mime = f.mime || "";
+    for (const k of Object.keys(CATS)) if (CATS[k].exts.indexOf(ext) !== -1) return Object.assign({ key: k }, CATS[k]);
+    if (mime.indexOf("image/") === 0) return Object.assign({ key: "image" }, CATS.image);
+    if (mime.indexOf("video/") === 0 || mime.indexOf("audio/") === 0) return Object.assign({ key: "media" }, CATS.media);
+    return Object.assign({ key: "other" }, CATS.other);
+  }
+
+  function togglePin(f) {
+    f.pinned = !f.pinned;
+    renderFiles();
+    rpc("set_file_pinned", { p_token: token(), p_id: f.id, p_pinned: f.pinned }).catch((err) => {
+      f.pinned = !f.pinned;
+      renderFiles();
+      fileError(err.message);
+    });
+  }
+
+  function fileRow(f) {
+    const c = fileCat(f);
+    const li = document.createElement("li");
+    const pin = el("button", "pin" + (f.pinned ? " on" : ""), f.pinned ? "\u2605" : "\u2606");
+    pin.type = "button";
+    pin.title = f.pinned ? "Unpin" : "Pin to top";
+    pin.addEventListener("click", () => togglePin(f));
+    const badge = el("span", "fbadge", (fileExt(f) || "FILE").toUpperCase().slice(0, 4));
+    badge.style.background = c.color;
+    badge.title = c.label;
+    const name = el("span", "fi-name", f.name);
+    name.title = "Open";
+    name.addEventListener("click", () => openFile(f));
+    const size = el("span", "fi-size", formatSize(f.size));
+    const acts = el("div", "acts");
+    acts.style.opacity = "1";
+    acts.appendChild(smallButton("Open", "Open this file", () => openFile(f)));
+    acts.appendChild(smallButton("Rename", "Rename this file", () => renameFile(f)));
+    acts.appendChild(smallButton("Delete", "Delete this file", () => deleteFile(f)));
+    li.append(pin, badge, name, size, acts);
+    return li;
+  }
+
   function renderFiles() {
     const ul = $("files");
     ul.textContent = "";
@@ -700,25 +769,27 @@
       ul.appendChild(li);
       return;
     }
-    files.forEach((f) => {
-      const li = document.createElement("li");
-      const name = document.createElement("span");
-      name.className = "fi-name";
-      name.textContent = f.name;
-      name.title = "Open";
-      name.addEventListener("click", () => openFile(f));
-      const size = document.createElement("span");
-      size.className = "fi-size";
-      size.textContent = formatSize(f.size);
-      const acts = document.createElement("div");
-      acts.className = "acts";
-      acts.style.opacity = "1";
-      acts.appendChild(smallButton("Open", "Open this file", () => openFile(f)));
-      acts.appendChild(smallButton("Rename", "Rename this file", () => renameFile(f)));
-      acts.appendChild(smallButton("Delete", "Delete this file", () => deleteFile(f)));
-      li.append(name, size, acts);
-      ul.appendChild(li);
-    });
+    const mode = $("file-sort").value;
+    const byMode = (a, b) =>
+      mode === "name" ? a.name.localeCompare(b.name) :
+      mode === "size" ? b.size - a.size :
+      mode === "type" ? (fileCat(a).label.localeCompare(fileCat(b).label) || a.name.localeCompare(b.name)) :
+      new Date(b.created_at) - new Date(a.created_at);
+    const pinned = files.filter((f) => f.pinned).sort(byMode);
+    const rest = files.filter((f) => !f.pinned).sort(byMode);
+    const addGroup = (title, list) => {
+      if (!list.length) return;
+      ul.appendChild(el("li", "fgroup", title + " (" + list.length + ")"));
+      list.forEach((f) => ul.appendChild(fileRow(f)));
+    };
+    if ($("file-group").checked) {
+      addGroup("\u2605 Pinned", pinned);
+      const by = {};
+      rest.forEach((f) => { const k = fileCat(f).key; (by[k] = by[k] || []).push(f); });
+      Object.keys(CATS).forEach((k) => addGroup(CATS[k].label, by[k] || []));
+    } else {
+      pinned.concat(rest).forEach((f) => ul.appendChild(fileRow(f)));
+    }
   }
 
   async function uploadFiles(list) {
@@ -1119,6 +1190,11 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("stats").classList.contains("hidden")) closeStats();
   });
+
+  $("file-sort").value = localStorage.getItem("study_file_sort") || "new";
+  $("file-group").checked = localStorage.getItem("study_file_group") === "1";
+  $("file-sort").addEventListener("change", () => { localStorage.setItem("study_file_sort", $("file-sort").value); renderFiles(); });
+  $("file-group").addEventListener("change", () => { localStorage.setItem("study_file_group", $("file-group").checked ? "1" : "0"); renderFiles(); });
 
   $("upload-btn").addEventListener("click", () => $("file-input").click());
   $("file-input").addEventListener("change", (e) => uploadFiles(e.target.files));
