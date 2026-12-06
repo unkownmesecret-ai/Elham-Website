@@ -145,7 +145,6 @@
   .primary:active, .ghost:active { transform: translate(2px, 2px); box-shadow: 0 0 0 #000; }
   .row { transition: transform .12s, background .12s; } .row:hover { transform: translateX(4px); }
   .filelist li { animation: slideIn .3s both; }
-  #sound-btn { position: fixed; top: 10px; right: 10px; z-index: 60; }
   @keyframes pop { from { transform: scale(.85) rotate(-1.5deg); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes slideIn { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes pulse { 50% { transform: scale(1.07); } }
@@ -201,6 +200,42 @@
   .pin { flex: none; width: 26px; padding: 0; font-size: 20px; line-height: 1; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
   .pin.on, .pin:hover { color: var(--gold); }
   .fgroup { display: block !important; margin-top: 14px; padding: 4px 2px !important; font-family: Bangers, Impact, sans-serif; letter-spacing: 1.5px; font-size: 18px; color: var(--gold); border-bottom: 2px solid var(--red) !important; animation: none !important; }
+  /* ===== Refined look, wider layout, popups ===== */
+  html { height: auto; } body { height: auto; min-height: 100vh; }
+  body {
+    background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,.035) 1.2px, transparent 1.7px) 0 0 / 16px 16px,
+      radial-gradient(ellipse at 50% 0%, #2c0f14 0%, #0e0f13 65%) fixed;
+  }
+  .card { margin: auto; border: 1px solid #2a2d38; border-top: 3px solid var(--red); border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.5); }
+  .primary, .ghost, .tab, .acts button, .tacts button { border: 1px solid #3a3d4a; border-radius: 8px; box-shadow: none; }
+  .primary { border-color: var(--red-dark); font-size: 18px; letter-spacing: 1px; }
+  .primary:hover, .ghost:hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(0,0,0,.45); }
+  .primary:active, .ghost:active { transform: none; box-shadow: none; }
+  input, select { border-radius: 8px; }
+  h1 { font-size: 30px; } h2 { font-size: 22px; }
+  .fshape { border: 1px solid rgba(0,0,0,.55); box-shadow: 0 5px 12px rgba(0,0,0,.5); border-radius: 5px 10px 10px 10px; }
+  .fshape::before { border: 1px solid rgba(0,0,0,.55); border-bottom: 0; }
+  .fbadge { border: 1px solid rgba(0,0,0,.5); box-shadow: none; }
+  body.comic .card { border: 3px solid #f1f1f4; border-radius: 8px; box-shadow: 7px 7px 0 var(--red); }
+  body.comic .primary, body.comic .ghost, body.comic .tab { border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+  body.comic .fshape { border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+
+  .space { width: 100%; max-width: 1320px; min-height: calc(100vh - 40px); }
+  .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; }
+  .cols > div, #files-panel { background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  #files-panel { position: sticky; top: 20px; align-self: start; }
+  #files-title { margin-top: 0 !important; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #files-panel { position: static; } }
+  @media (min-width: 1100px) { .tiles { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } .fshape { height: 84px; font-size: 34px; } }
+
+  .modal { width: 100%; max-width: 680px; max-height: 86vh; overflow: auto; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .modal-head h1 { margin: 0; }
+  #stats-body { padding: 0; overflow: visible; }
+  .setrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  .setrow .sub { margin: 2px 0 0; font-size: 14px; }
+  .tog { min-width: 66px; } .tog.on { background: rgba(226,54,54,.2); border-color: var(--red); }
 </style>
 </head>
 <body>
@@ -223,6 +258,7 @@
 
   <button class="primary" id="submit" type="button">Log in</button>
   <div class="error" id="error" role="alert"></div>
+  <button class="ghost" id="settings-auth" type="button" style="width:100%;margin-top:8px">Settings</button>
 </main>
 
 <!-- Logged-in space -->
@@ -230,9 +266,9 @@
   <div class="top">
     <div>
       <h1 id="welcome">Welcome</h1>
-      <p class="sub" style="margin:0">This is your space.</p>
+      <p class="sub" id="today-chip" style="margin:0">This is your space.</p>
     </div>
-    <div style="display:flex;gap:8px"><button class="ghost" id="stats-btn" type="button">Stats</button><button class="ghost" id="logout" type="button">Log out</button></div>
+    <div style="display:flex;gap:8px"><button class="ghost" id="settings-btn" type="button">Settings</button><button class="ghost" id="stats-btn" type="button">Stats</button><button class="ghost" id="logout" type="button">Log out</button></div>
   </div>
   <div class="cols"><div>
   <div class="addbar">
@@ -266,7 +302,6 @@
 
 <!-- Entrance -->
 <div id="intro"></div>
-<button class="ghost" id="sound-btn" type="button">Sound: on</button>
 
 <!-- File viewer -->
 <div id="viewer" class="viewer hidden">
@@ -282,13 +317,12 @@
   <div id="viewer-body"></div>
 </div>
 
-<!-- Stats screen -->
-<div id="stats" class="viewer hidden">
-  <div class="viewer-bar">
-    <span id="stats-title">Study stats</span>
-    <button class="ghost" id="stats-close" type="button">Close</button>
+<!-- Stats popup -->
+<div id="stats" class="overlay hidden">
+  <div class="card modal">
+    <div class="modal-head"><h1>Study stats</h1><button class="ghost" id="stats-close" type="button">Close</button></div>
+    <div id="stats-body"></div>
   </div>
-  <div id="stats-body"></div>
 </div>
 
 <!-- Timer / break popup -->
@@ -347,6 +381,7 @@
     $("space").classList.remove("hidden");
     loadFolders();
     purgeQuietly();
+    refreshToday();
   }
 
   async function submit() {
@@ -872,6 +907,7 @@
 
   function closeViewer() {
     endStudy();
+    setTimeout(refreshToday, 900);
     currentFile = null;
     $("viewer-body").textContent = "";
     $("viewer").classList.add("hidden");
@@ -1185,7 +1221,6 @@
     }
   }
   const closeStats = () => $("stats").classList.add("hidden");
-  $("stats-btn").addEventListener("click", showStats);
   $("stats-close").addEventListener("click", closeStats);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("stats").classList.contains("hidden")) closeStats();
@@ -1219,13 +1254,6 @@
 
   // ---------- Phase E: sounds, entrance and welcome ----------
   let soundOn = localStorage.getItem("study_sound") !== "off";
-  function paintSound() { $("sound-btn").textContent = soundOn ? "Sound: on" : "Sound: off"; }
-  $("sound-btn").addEventListener("click", () => {
-    soundOn = !soundOn;
-    localStorage.setItem("study_sound", soundOn ? "on" : "off");
-    paintSound();
-  });
-  paintSound();
 
   // Generated effects (no audio files needed). The study timer alarm always rings, even when muted.
   function sfxTone(freq, dur, type, vol, when) {
@@ -1319,6 +1347,7 @@
 
   function boot() {
     const box = $("intro");
+    if (localStorage.getItem("study_intro") === "off") { box.classList.add("hidden"); start(); return; }
     const b = el("button", "enter-btn", "CLICK TO ENTER");
     b.addEventListener("click", () => { ensureAudio(); sfxWhoosh(); playIntro(); });
     box.appendChild(b);
@@ -1326,6 +1355,7 @@
 
   // ----- welcome burst after you get in -----
   function welcomeFx(name) {
+    if (localStorage.getItem("study_welcome") === "off") return;
     const old = $("welcome-fx");
     if (old) old.remove();
     const fx = el("div");
@@ -1339,6 +1369,68 @@
     sfxWhoosh();
     setTimeout(sfxBoom, 180);
     setTimeout(() => fx.remove(), 2600);
+  }
+
+  // ---------- Settings ----------
+  if (localStorage.getItem("study_comic") === "on") document.body.classList.add("comic");
+  let settingsOv = null;
+  function settingRow(title, desc, get, set) {
+    const row = el("div", "setrow");
+    const txt = el("div");
+    txt.appendChild(el("b", "", title));
+    txt.appendChild(el("div", "sub", desc));
+    const btn = el("button", "ghost tog");
+    btn.type = "button";
+    const paint = () => { btn.textContent = get() ? "On" : "Off"; btn.classList.toggle("on", get()); };
+    btn.addEventListener("click", () => { set(!get()); paint(); });
+    paint();
+    row.append(txt, btn);
+    return row;
+  }
+  const flag = (key, offValue) => ({
+    get: () => localStorage.getItem(key) !== offValue,
+    set: (v) => localStorage.setItem(key, v ? "on" : offValue)
+  });
+  function closeSettings() { if (settingsOv) settingsOv.remove(); settingsOv = null; }
+  function openSettings() {
+    closeSettings();
+    const ov = el("div", "overlay");
+    const card = el("div", "card modal");
+    const head = el("div", "modal-head");
+    head.appendChild(el("h1", "", "Settings"));
+    const close = el("button", "ghost", "Close");
+    close.type = "button";
+    close.addEventListener("click", closeSettings);
+    head.appendChild(close);
+    card.appendChild(head);
+    card.appendChild(settingRow("Sound effects", "Clicks and whooshes. The study timer alarm always rings.",
+      () => soundOn, (v) => { soundOn = v; localStorage.setItem("study_sound", v ? "on" : "off"); if (v) { ensureAudio(); sfxClick(); } }));
+    const intro = flag("study_intro", "off");
+    card.appendChild(settingRow("Entrance animation", "Click-to-enter screen and intro video each visit.", intro.get, intro.set));
+    const wel = flag("study_welcome", "off");
+    card.appendChild(settingRow("Welcome animation", "The burst that greets you after you get in.", wel.get, wel.set));
+    card.appendChild(settingRow("Comic style", "Bold outlines and offset shadows instead of the cleaner look.",
+      () => document.body.classList.contains("comic"),
+      (v) => { document.body.classList.toggle("comic", v); localStorage.setItem("study_comic", v ? "on" : "off"); }));
+    ov.appendChild(card);
+    ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
+    document.body.appendChild(ov);
+    settingsOv = ov;
+  }
+  $("settings-btn").addEventListener("click", openSettings);
+  $("settings-auth").addEventListener("click", openSettings);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+
+  // Stats is a popup that the Stats button toggles; clicking outside closes it
+  $("stats-btn").addEventListener("click", () => { if ($("stats").classList.contains("hidden")) showStats(); else closeStats(); });
+  $("stats").addEventListener("click", (e) => { if (e.target === $("stats")) closeStats(); });
+
+  // "Today" chip in the header
+  async function refreshToday() {
+    try {
+      const s = await rpc("get_stats", { p_token: token(), p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
+      $("today-chip").textContent = "Today: " + fmtDur(s.today) + " studied";
+    } catch (e) {}
   }
 
   boot();
