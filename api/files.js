@@ -97,6 +97,34 @@ module.exports = async (req, res) => {
       return res.json({ url, name: f.name, mime: f.mime });
     }
 
+    if (action === "char-upload-url") {
+      // Character pictures: same private bucket, stored under <account>/characters/
+      const c = await rpc("create_character", {
+        p_token: token,
+        p_name: body.name,
+        p_size: body.size,
+        p_mime: body.type
+      });
+      const url = await getSignedUrl(
+        s3,
+        new PutObjectCommand({ Bucket, Key: c.storage_key, ContentType: c.mime }),
+        { expiresIn: 600 }
+      );
+      return res.json({ id: c.id, url, contentType: c.mime });
+    }
+
+    if (action === "char-list") {
+      // Returns every character with a link that works for 6 hours (the page refreshes it).
+      const list = (await rpc("list_characters", { p_token: token })) || [];
+      const out = await Promise.all(list.map(async (c) => ({
+        id: c.id,
+        name: c.name,
+        mime: c.mime,
+        url: await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: c.storage_key }), { expiresIn: 21600 })
+      })));
+      return res.json({ characters: out });
+    }
+
     if (action === "purge") {
       // Removes R2 objects for files that were deleted (or lived in a deleted folder).
       const keys = (await rpc("list_pending_deletes", { p_token: token })) || [];
