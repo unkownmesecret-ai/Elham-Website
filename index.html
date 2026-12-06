@@ -236,9 +236,37 @@
   .setrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
   .setrow .sub { margin: 2px 0 0; font-size: 14px; }
   .tog { min-width: 66px; } .tog.on { background: rgba(226,54,54,.2); border-color: var(--red); }
+
+  /* ===== Step 22: heroes everywhere ===== */
+  main.card { position: relative; z-index: 1; }
+  .overlay > .card, .modal, .empty { position: relative; }
+  .modal { padding-bottom: 54px; }
+  .hero-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #hero-back { z-index: 0; }
+  #hero-front { z-index: 8; }
+  #hero-view { position: absolute; z-index: 3; }
+  .viewer-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .hero { position: absolute; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; will-change: transform, opacity; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
+  .hero.emo { line-height: 1; white-space: nowrap; }
+  .hero.soft { -webkit-mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); }
+  .peek { z-index: 4; opacity: .95; }
+  #files-panel.nofolder { min-height: 170px; }
+  .topbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  @media (max-width: 600px) { .top { flex-wrap: wrap; } .topbtns { width: 100%; justify-content: flex-start; } .topbtns .ghost { padding: 7px 12px; } }
+  .hbar + .status { margin-top: 8px; min-height: 0; } .hbar ~ .error { min-height: 0; margin-top: 4px; }
+  .hbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+  .hbar .small { margin: 0; }
+  .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-top: 14px; }
+  .hcell { position: relative; padding: 8px 8px 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; text-align: center; }
+  .hcell img { display: block; width: 100%; height: 88px; object-fit: contain; }
+  .hname { margin-top: 4px; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hdel { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; font: inherit; font-size: 13px; line-height: 1; color: var(--text); background: rgba(14,15,19,.85); border: 1px solid #3a3d4a; border-radius: 6px; cursor: pointer; }
+  .hdel:hover { border-color: var(--red); color: #ff7b7b; }
 </style>
 </head>
 <body>
+<div id="hero-back" class="hero-layer" aria-hidden="true"></div>
+<div id="hero-front" class="hero-layer" aria-hidden="true"></div>
 
 <!-- Login / sign up -->
 <main id="auth" class="card hidden">
@@ -268,7 +296,7 @@
       <h1 id="welcome">Welcome</h1>
       <p class="sub" id="today-chip" style="margin:0">This is your space.</p>
     </div>
-    <div style="display:flex;gap:8px"><button class="ghost" id="settings-btn" type="button">Settings</button><button class="ghost" id="stats-btn" type="button">Stats</button><button class="ghost" id="logout" type="button">Log out</button></div>
+    <div class="topbtns"><button class="ghost" id="heroes-btn" type="button">Heroes</button><button class="ghost" id="settings-btn" type="button">Settings</button><button class="ghost" id="stats-btn" type="button">Stats</button><button class="ghost" id="logout" type="button">Log out</button></div>
   </div>
   <div class="cols"><div>
   <div class="addbar">
@@ -314,7 +342,10 @@
     <button class="ghost" id="viewer-download" type="button">Download</button>
     <button class="ghost" id="viewer-close" type="button">Close</button>
   </div>
-  <div id="viewer-body"></div>
+  <div class="viewer-main">
+    <div id="viewer-body"></div>
+    <div id="hero-view" class="hero-layer" aria-hidden="true"></div>
+  </div>
 </div>
 
 <!-- Stats popup -->
@@ -375,7 +406,7 @@
   }
 
   function showSpace(username) {
-    welcomeFx(username);
+    welcomeFx(username, loadHeroes());
     $("auth").classList.add("hidden");
     $("welcome").textContent = "Welcome, " + username;
     $("space").classList.remove("hidden");
@@ -412,6 +443,7 @@
     const token = localStorage.getItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
     if (token) { try { await rpc("logout", { p_token: token }); } catch (e) {} }
+    clearHeroes();
     showAuth();
   }
 
@@ -439,6 +471,7 @@
       folders = (await rpc("list_folders", { p_token: token() })) || [];
       if (selectedId && !folders.some((x) => x.id === selectedId)) selectedId = null;
       folderError("");
+      foldersLoaded = true;
       renderFolders();
       loadFiles();
     } catch (err) {
@@ -451,6 +484,7 @@
 
   function openFolder(id) {
     selectedId = id;
+    tileSeeds.clear();
     sfxTone(520, 0.09, "triangle", 0.06);
     renderFolders();
     loadFiles();
@@ -478,7 +512,9 @@
     t.style.setProperty("--fc", f.color || PALETTE[0]);
     t.tabIndex = 0;
     t.setAttribute("role", "button");
-    t.appendChild(el("div", "fshape", f.icon || ICONS[0]));
+    const shape = el("div", "fshape", f.icon || ICONS[0]);
+    t.appendChild(shape);
+    tileSticker(shape, f.id);
     const name = el("div", "tname", f.name);
     name.title = f.name;
     t.appendChild(name);
@@ -497,9 +533,11 @@
     root.textContent = "";
     const here = folders.filter((f) => (f.parent_id || null) === selectedId);
     if (!here.length) {
-      root.appendChild(el("div", "empty", selectedId
+      const emptyBox = el("div", "empty", selectedId
         ? "No folders inside here yet. Add one above, or upload files on the right."
-        : "No folders yet. Type a name above and press Add folder."));
+        : "No folders yet. Type a name above and press Add folder.");
+      root.appendChild(emptyBox);
+      peek(emptyBox, { size: 84, corners: ["tr", "br"], out: 0.2 });
       return;
     }
     const grid = el("div", "tiles");
@@ -724,6 +762,10 @@
     $("files-actions").classList.toggle("hidden", !f);
     $("ftools").classList.toggle("hidden", !f);
     if (!f) { files = []; $("files").textContent = ""; fileError(""); }
+    const panel = $("files-panel");
+    clearPeeks(panel);
+    panel.classList.toggle("nofolder", !f);
+    if (!f) peek(panel, { size: 92, corners: ["br"], out: 0.12 });
   }
 
   async function loadFiles() {
@@ -800,8 +842,11 @@
     if (!files.length) {
       const li = document.createElement("li");
       li.style.color = "var(--muted)";
+      li.style.position = "relative";
+      li.style.minHeight = "96px";
       li.textContent = "No files here yet. Press Upload files.";
       ul.appendChild(li);
+      peek(li, { size: 72, corners: ["tr", "br"], out: 0.1 });
       return;
     }
     const mode = $("file-sort").value;
@@ -874,6 +919,7 @@
     loading.textContent = "Opening...";
     body.appendChild(loading);
     $("viewer").classList.remove("hidden");
+    heroApply();
     startStudy(f);
     try {
       const v = await api({ action: "view-url", file_id: f.id });
@@ -911,6 +957,7 @@
     currentFile = null;
     $("viewer-body").textContent = "";
     $("viewer").classList.add("hidden");
+    heroApply();
   }
 
   async function downloadCurrent() {
@@ -1084,6 +1131,9 @@
       box.appendChild(b);
     });
     $("alarm").classList.remove("hidden");
+    const ac = $("alarm").firstElementChild;
+    clearPeeks(ac);
+    peek(ac, { size: 100, corners: ["tr", "tl"], out: 0.55 });
   }
   function hidePrompt() { $("alarm").classList.add("hidden"); }
 
@@ -1354,7 +1404,7 @@
   }
 
   // ----- welcome burst after you get in -----
-  function welcomeFx(name) {
+  function welcomeFx(name, ready) {
     if (localStorage.getItem("study_welcome") === "off") return;
     const old = $("welcome-fx");
     if (old) old.remove();
@@ -1366,6 +1416,12 @@
     fx.appendChild(burst);
     fx.addEventListener("click", () => fx.remove());
     document.body.appendChild(fx);
+    if (ready) ready.then(() => {
+      if (!fx.isConnected) return;
+      peek(fx, { size: 190, corner: "bl", out: 0.08 });
+      peek(fx, { size: 160, corner: "br", out: 0.08 });
+      peek(fx, { size: 120, corner: "tr", out: 0.08 });
+    });
     sfxWhoosh();
     setTimeout(sfxBoom, 180);
     setTimeout(() => fx.remove(), 2600);
@@ -1412,10 +1468,19 @@
     card.appendChild(settingRow("Comic style", "Bold outlines and offset shadows instead of the cleaner look.",
       () => document.body.classList.contains("comic"),
       (v) => { document.body.classList.toggle("comic", v); localStorage.setItem("study_comic", v ? "on" : "off"); }));
+    const hon = flag("study_heroes", "off");
+    card.appendChild(settingRow("Heroes everywhere", "Your character pictures pop up in random places all over the site.",
+      hon.get, (v) => { hon.set(v); heroApply(); heroRedraw(); }));
+    const hfl = flag("study_heroes_files", "off");
+    card.appendChild(settingRow("Heroes over open files", "Also float over PDFs and images while you study. Turn off if they distract you.",
+      hfl.get, (v) => { hfl.set(v); heroApply(); }));
+    card.appendChild(heroAmountRow());
+    card.appendChild(heroManageRow());
     ov.appendChild(card);
     ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
     document.body.appendChild(ov);
     settingsOv = ov;
+    peek(card, { size: 84, corners: ["br"], out: 0.1 });
   }
   $("settings-btn").addEventListener("click", openSettings);
   $("settings-auth").addEventListener("click", openSettings);
@@ -1432,6 +1497,304 @@
       $("today-chip").textContent = "Today: " + fmtDur(s.today) + " studied";
     } catch (e) {}
   }
+
+  // ---------- Step 22: heroes everywhere ----------
+  let heroes = [];            // your uploaded pictures: {id, name, mime, url}
+  let heroLoadError = "";
+  let foldersLoaded = false;
+  const tileSeeds = new Map(); // folder id -> which hero sits on its tile (re-rolled whenever you open a folder)
+  const EMOJI_HEROES = ["\uD83D\uDEE1\uFE0F", "\u26A1", "\uD83D\uDD77\uFE0F", "\uD83D\uDD28", "\uD83E\uDDB8", "\u2B50", "\uD83D\uDCA5"];
+  const HERO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+  const HERO_MAX = 5 * 1024 * 1024;
+  const AMOUNTS = ["few", "normal", "lots"];
+  const AMOUNT_X = { few: 0.5, normal: 1, lots: 2 };
+  const heroOn = () => localStorage.getItem("study_heroes") !== "off";
+  const heroOverFiles = () => localStorage.getItem("study_heroes_files") !== "off";
+  const heroAmount = () => (AMOUNTS.indexOf(localStorage.getItem("study_heroes_amount")) >= 0 ? localStorage.getItem("study_heroes_amount") : "normal");
+  const viewerOpen = () => !$("viewer").classList.contains("hidden");
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const randomHero = () => (heroes.length ? pick(heroes) : { emoji: pick(EMOJI_HEROES) });
+
+  // One hero element: your picture, or an emoji stand-in until you upload some
+  function heroEl(h, size) {
+    let n;
+    if (h && h.url) {
+      n = document.createElement("img");
+      n.className = "hero" + (h.mime === "image/jpeg" ? " soft" : "");
+      n.alt = "";
+      n.draggable = false;
+      n.style.height = size + "px";
+      n.style.maxWidth = Math.round(size * 1.5) + "px";
+      n.addEventListener("error", () => { n.remove(); staleHeroes(); });
+      n.src = h.url;
+    } else {
+      n = el("span", "hero emo", h.emoji);
+      n.style.fontSize = Math.round(size * 0.8) + "px";
+    }
+    n.setAttribute("aria-hidden", "true");
+    return n;
+  }
+
+  let staleAt = 0;
+  function staleHeroes() { // picture links expire after 6 hours; fetch fresh ones (at most once a minute)
+    if (!token() || Date.now() - staleAt < 60000) return;
+    staleAt = Date.now();
+    loadHeroes();
+  }
+
+  function loadHeroes() {
+    if (!token()) return Promise.resolve();
+    return api({ action: "char-list" }).then((r) => {
+      heroes = (r.characters || []).filter((c) => c && c.url);
+      heroLoadError = "";
+      heroes.forEach((c) => { const i = new Image(); i.src = c.url; });
+      heroesChanged();
+    }).catch((err) => { heroLoadError = err.message || "Couldn't load your pictures."; });
+  }
+
+  function heroRedraw() { // re-draw the spots that carry a hero (tiles, empty screens)
+    if (foldersLoaded && !$("space").classList.contains("hidden")) {
+      renderFolders();
+      renderFilesPanel();
+      if (selectedId) renderFiles();
+    }
+  }
+  function heroesChanged() {
+    tileSeeds.clear();
+    heroApply();
+    heroRedraw();
+  }
+
+  function clearHeroes() { // on log out
+    heroes = [];
+    heroLoadError = "";
+    foldersLoaded = false;
+    tileSeeds.clear();
+    closeSettings();
+    document.querySelectorAll(".peek").forEach((n) => n.remove());
+    heroApply();
+  }
+
+  // Heroes that pop in at random places, drift, then fade away and show up somewhere else
+  function roamer(layer, cfg) {
+    let timer = null;
+    const limit = () => Math.max(1, Math.round(cfg.max * AMOUNT_X[heroAmount()]));
+    function spawn() {
+      if (!heroOn() || !cfg.enabled() || layer.childElementCount >= limit()) return;
+      const vmin = Math.min(window.innerWidth, window.innerHeight);
+      const size = Math.round(Math.min(rnd(cfg.size[0], cfg.size[1]), vmin * 0.45));
+      const node = heroEl(randomHero(), size);
+      const flip = Math.random() < 0.5 ? -1 : 1;
+      const rot = rnd(-18, 18);
+      const o = rnd(cfg.opacity[0], cfg.opacity[1]);
+      const life = rnd(cfg.life[0], cfg.life[1]);
+      const tf = (x, y, sc, r) => "translate(" + x + "px," + y + "px) scale(" + (sc * flip) + "," + sc + ") rotate(" + r + "deg)";
+      node.style.left = "calc(" + rnd(0, 100).toFixed(1) + "% - " + Math.round(size / 2) + "px)";
+      node.style.top = "calc(" + rnd(0, 100).toFixed(1) + "% - " + Math.round(size / 2) + "px)";
+      node.style.opacity = "0";
+      node.style.transform = tf(0, 0, 1, rot);
+      layer.appendChild(node);
+      if (!node.animate) { node.style.opacity = String(o); setTimeout(() => node.remove(), life); return; }
+      const still = calm();
+      const dx = still ? 0 : rnd(-70, 70), dy = still ? 0 : rnd(-60, 60);
+      const r2 = rot + (still ? 0 : rnd(-10, 10));
+      const frames = still ? [
+        { opacity: 0 }, { opacity: o, offset: 0.15 }, { opacity: o, offset: 0.85 }, { opacity: 0 }
+      ] : [
+        { opacity: 0, transform: tf(0, 30, 0.5, rot - 14) },
+        { opacity: o, transform: tf(0, 0, 1, rot), offset: 0.12 },
+        { opacity: o, transform: tf(dx, dy, 1.04, r2), offset: 0.88 },
+        { opacity: 0, transform: tf(dx, dy - 20, 0.9, r2) }
+      ];
+      node.animate(frames, { duration: life, easing: "ease-in-out" }).onfinish = () => node.remove();
+    }
+    function tick() {
+      timer = setTimeout(tick, rnd(cfg.gap[0], cfg.gap[1]));
+      if (!document.hidden) spawn();
+    }
+    return {
+      start() { if (!timer) timer = setTimeout(tick, rnd(cfg.gap[0], cfg.gap[1])); },
+      clear() { layer.textContent = ""; },
+      fill() { const n = limit(); for (let i = 0; i < n; i++) setTimeout(spawn, i * 450 + rnd(0, 300)); }
+    };
+  }
+  const roamBack = roamer($("hero-back"), { max: 5, size: [170, 320], opacity: [0.1, 0.2], life: [24000, 40000], gap: [3000, 6000], enabled: () => !viewerOpen() });
+  const roamFront = roamer($("hero-front"), { max: 3, size: [70, 140], opacity: [0.55, 0.85], life: [9000, 16000], gap: [2500, 6000], enabled: () => !viewerOpen() });
+  const roamView = roamer($("hero-view"), { max: 3, size: [60, 120], opacity: [0.35, 0.6], life: [9000, 15000], gap: [2000, 5000], enabled: () => viewerOpen() && heroOverFiles() });
+
+  function heroApply() { // call after anything that changes where or whether heroes show
+    [roamBack, roamFront, roamView].forEach((r) => r.clear());
+    if (!heroOn()) { document.querySelectorAll(".peek").forEach((n) => n.remove()); return; }
+    if (viewerOpen()) roamView.fill(); else { roamBack.fill(); roamFront.fill(); }
+  }
+
+  // A hero peeking in from a corner of a box (popups, empty screens, folder tiles)
+  function clearPeeks(parent) { if (parent) parent.querySelectorAll(":scope > .peek").forEach((n) => n.remove()); }
+  function peek(parent, o) {
+    if (!parent || !heroOn()) return;
+    const size = o.size || 70;
+    const n = heroEl(o.hero || randomHero(), size);
+    n.classList.add("peek");
+    const corner = o.corner || pick(o.corners || ["tr", "br", "bl", "tl"]);
+    const out = Math.round(size * (o.out === undefined ? 0.3 : o.out));
+    n.style[corner[0] === "t" ? "top" : "bottom"] = (-out) + "px";
+    n.style[corner[1] === "l" ? "left" : "right"] = (-out + Math.round(rnd(0, 10))) + "px";
+    const base = "rotate(" + rnd(-16, 16).toFixed(1) + "deg) scaleX(" + (Math.random() < 0.5 ? -1 : 1) + ")";
+    n.style.transform = base;
+    parent.appendChild(n);
+    if (n.animate && !calm()) {
+      n.animate([{ opacity: 0, transform: base + " translateY(18px) scale(.6)" }, { opacity: 1, transform: base }],
+        { duration: 480, easing: "cubic-bezier(.2,1.4,.4,1)" });
+    }
+  }
+
+  function tileSticker(shape, id) { // your own pictures only; the folder already has its emoji icon
+    if (!heroes.length || !heroOn()) return;
+    let s = tileSeeds.get(id);
+    if (!s) { s = { i: Math.floor(Math.random() * 1e6), corner: pick(["br", "bl", "tr"]) }; tileSeeds.set(id, s); }
+    peek(shape, { hero: heroes[s.i % heroes.length], corner: s.corner, size: 52, out: 0.3 });
+  }
+
+  // Settings rows
+  function heroAmountRow() {
+    const row = el("div", "setrow");
+    const txt = el("div");
+    txt.appendChild(el("b", "", "How many heroes"));
+    txt.appendChild(el("div", "sub", "Few, Normal or Lots. Tap to change."));
+    const btn = el("button", "ghost tog");
+    btn.type = "button";
+    const paint = () => { const a = heroAmount(); btn.textContent = a.charAt(0).toUpperCase() + a.slice(1); };
+    btn.addEventListener("click", () => {
+      localStorage.setItem("study_heroes_amount", AMOUNTS[(AMOUNTS.indexOf(heroAmount()) + 1) % AMOUNTS.length]);
+      paint();
+      heroApply();
+    });
+    paint();
+    row.append(txt, btn);
+    return row;
+  }
+  function heroManageRow() {
+    const row = el("div", "setrow");
+    const txt = el("div");
+    txt.appendChild(el("b", "", "Your hero pictures"));
+    txt.appendChild(el("div", "sub", "Upload or delete the pictures used everywhere."));
+    const btn = el("button", "ghost", "Open");
+    btn.type = "button";
+    btn.addEventListener("click", openHeroes);
+    row.append(txt, btn);
+    return row;
+  }
+
+  // The "Heroes" popup: upload, delete, shuffle
+  function openHeroes() {
+    closeSettings();
+    const ov = el("div", "overlay");
+    const card = el("div", "card modal");
+    const head = el("div", "modal-head");
+    head.appendChild(el("h1", "", "Heroes"));
+    const close = el("button", "ghost", "Close");
+    close.type = "button";
+    close.addEventListener("click", closeSettings);
+    head.appendChild(close);
+    card.appendChild(head);
+    card.appendChild(el("p", "sub", "Upload your own character pictures. PNG or WebP cut-outs with a transparent background look best. Up to 5 MB each and 40 in total. They pop up in random places all over the site, even over your open files."));
+    const bar = el("div", "hbar");
+    const add = el("button", "primary small", "Add pictures");
+    add.type = "button";
+    const shuffle = el("button", "ghost", "Shuffle now");
+    shuffle.type = "button";
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = HERO_TYPES.join(",");
+    input.multiple = true;
+    input.hidden = true;
+    bar.append(add, shuffle, input);
+    const status = el("div", "status");
+    const err = el("div", "error");
+    err.setAttribute("role", "alert");
+    const grid = el("div", "hgrid");
+    card.append(bar, status, err, grid);
+
+    function paint() {
+      grid.textContent = "";
+      if (heroLoadError && !heroes.length) err.textContent = heroLoadError;
+      if (!heroes.length) {
+        grid.style.display = "block";
+        grid.appendChild(el("div", "empty", "No pictures yet. Until you add some, little emoji stand-ins appear instead."));
+        return;
+      }
+      grid.style.display = "";
+      heroes.forEach((h) => {
+        const cell = el("div", "hcell");
+        const img = document.createElement("img");
+        img.src = h.url;
+        img.alt = h.name;
+        const del = el("button", "hdel", "\u2715");
+        del.type = "button";
+        del.title = "Delete " + h.name;
+        del.setAttribute("aria-label", "Delete " + h.name);
+        del.addEventListener("click", async () => {
+          if (!confirm("Delete \"" + h.name + "\"?")) return;
+          err.textContent = "";
+          try {
+            await rpc("delete_character", { p_token: token(), p_id: h.id });
+            purgeQuietly();
+            await loadHeroes();
+          } catch (e) { err.textContent = e.message; }
+          if (settingsOv === ov) paint();
+        });
+        const nm = el("div", "hname", h.name);
+        nm.title = h.name;
+        cell.append(img, del, nm);
+        grid.appendChild(cell);
+      });
+    }
+
+    add.addEventListener("click", () => input.click());
+    shuffle.addEventListener("click", () => { tileSeeds.clear(); heroApply(); heroRedraw(); });
+    input.addEventListener("change", async () => {
+      err.textContent = "";
+      for (const file of Array.from(input.files || [])) {
+        status.textContent = "Uploading " + file.name + "...";
+        let id = null;
+        try {
+          if (HERO_TYPES.indexOf(file.type) < 0) throw new Error(file.name + ": use a PNG, JPG, WebP or GIF picture.");
+          if (file.size > HERO_MAX) throw new Error(file.name + " is over 5 MB.");
+          const info = await api({ action: "char-upload-url", name: file.name.replace(/\.[^.]+$/, ""), size: file.size, type: file.type });
+          id = info.id;
+          let put;
+          try {
+            put = await fetch(info.url, { method: "PUT", headers: { "Content-Type": info.contentType }, body: file });
+          } catch (netErr) {
+            throw new Error("Couldn't reach storage. Check the CORS settings on your R2 bucket.");
+          }
+          if (!put.ok) throw new Error("Storage refused the upload (" + put.status + ").");
+          id = null;
+        } catch (e) {
+          err.textContent = e.message;
+          if (id) { try { await rpc("delete_character", { p_token: token(), p_id: id }); } catch (x) {} purgeQuietly(); }
+        }
+      }
+      input.value = "";
+      status.textContent = "";
+      await loadHeroes();
+      if (settingsOv === ov) paint();
+    });
+
+    paint();
+    ov.appendChild(card);
+    ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
+    document.body.appendChild(ov);
+    settingsOv = ov;
+    peek(card, { size: 84, corners: ["br"], out: 0.1 });
+  }
+  $("heroes-btn").addEventListener("click", openHeroes);
+
+  roamBack.start(); roamFront.start(); roamView.start();
+  heroApply();
+  setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
 
   boot();
 </script>
