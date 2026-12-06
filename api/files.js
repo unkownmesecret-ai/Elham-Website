@@ -24,8 +24,8 @@ const s3 = new S3Client({
   region: "auto",
   endpoint: r2Endpoint(),
   credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID,
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
+    accessKeyId: String(process.env.R2_ACCESS_KEY_ID || "").trim(),
+    secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || "").trim()
   },
   // Newer SDK versions add checksum headers that R2 links don't expect.
   requestChecksumCalculation: "WHEN_REQUIRED",
@@ -51,6 +51,13 @@ module.exports = async (req, res) => {
   const missing = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]
     .filter((k) => !process.env[k]);
   if (missing.length) return res.status(500).json({ error: "Missing Vercel settings: " + missing.join(", ") });
+  const idLen = String(process.env.R2_ACCESS_KEY_ID).trim().length;
+  if (idLen !== 32) {
+    return res.status(500).json({
+      error: "R2_ACCESS_KEY_ID in Vercel is " + idLen + " characters long but must be 32. " +
+        "Use the Access Key ID from Cloudflare, not the Token value."
+    });
+  }
 
   let body = req.body || {};
   if (typeof body === "string") { try { body = JSON.parse(body); } catch (e) { body = {}; } }
