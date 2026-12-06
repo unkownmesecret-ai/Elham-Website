@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Space</title>
+<style>
+  :root {
+    --bg: #0e0f13;
+    --panel: #181a21;
+    --line: #2a2d38;
+    --text: #f1f1f4;
+    --muted: #9a9eab;
+    --red: #e23636;
+    --red-dark: #b82727;
+    --gold: #f0b429;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    width: 100%; max-width: 380px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--red);
+    border-radius: 8px;
+    padding: 28px;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.5px; }
+  .sub { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+  .tab {
+    flex: 1; padding: 9px; background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font: inherit;
+  }
+  .tab.active { color: var(--text); border-color: var(--red); background: rgba(226,54,54,.12); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  input {
+    width: 100%; padding: 11px 12px; font: inherit; color: var(--text);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .primary {
+    width: 100%; margin-top: 22px; padding: 12px; font: inherit; font-weight: 700;
+    color: #fff; background: var(--red); border: 0; border-radius: 6px; cursor: pointer;
+  }
+  .primary:hover { background: var(--red-dark); }
+  .primary:disabled { opacity: .6; cursor: wait; }
+  .error { min-height: 20px; margin-top: 14px; color: #ff7b7b; font-size: 14px; }
+  .hidden { display: none; }
+  .space { max-width: 720px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ghost {
+    padding: 8px 14px; font: inherit; color: var(--text); background: transparent;
+    border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  .ghost:hover { border-color: var(--red); }
+  .empty {
+    margin-top: 24px; padding: 32px 16px; text-align: center; color: var(--muted);
+    border: 1px dashed var(--line); border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Login / sign up -->
+<main id="auth" class="card hidden">
+  <h1>Study Space</h1>
+  <p class="sub">Log in to open your space.</p>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-login" type="button">Log in</button>
+    <button class="tab" id="tab-signup" type="button">Create account</button>
+  </div>
+
+  <label for="username">Username</label>
+  <input id="username" autocomplete="username" maxlength="30">
+
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password">
+
+  <button class="primary" id="submit" type="button">Log in</button>
+  <div class="error" id="error" role="alert"></div>
+</main>
+
+<!-- Logged-in space -->
+<main id="space" class="card space hidden">
+  <div class="top">
+    <div>
+      <h1 id="welcome">Welcome</h1>
+      <p class="sub" style="margin:0">This is your space.</p>
+    </div>
+    <button class="ghost" id="logout" type="button">Log out</button>
+  </div>
+  <div class="empty">No folders yet. They arrive in the next step.</div>
+</main>
+
+<script>
+  const SB_URL = "https://wqljcztreeapiddakcan.supabase.co";
+  const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxbGpjenRyZWVhcGlkZGFrY2FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjI3NjQsImV4cCI6MjExMjEzODc2NH0.c8MoTbIOUZrUtoqizIkkPcgM2hL1cKHAeudFd1MUV0g";
+  const TOKEN_KEY = "study_token";
+
+  // Calls one of the database functions (signup, login, get_me, logout)
+  async function rpc(name, args) {
+    const res = await fetch(SB_URL + "/rest/v1/rpc/" + name, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SB_KEY,
+        Authorization: "Bearer " + SB_KEY
+      },
+      body: JSON.stringify(args)
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) {}
+    if (!res.ok) throw new Error((data && data.message) || "Something went wrong. Try again.");
+    return data;
+  }
+
+  const $ = (id) => document.getElementById(id);
+  let mode = "login";
+
+  function setMode(m) {
+    mode = m;
+    $("tab-login").classList.toggle("active", m === "login");
+    $("tab-signup").classList.toggle("active", m === "signup");
+    $("submit").textContent = m === "login" ? "Log in" : "Create account";
+    $("password").autocomplete = m === "login" ? "current-password" : "new-password";
+    $("error").textContent = "";
+  }
+
+  function showAuth() {
+    $("space").classList.add("hidden");
+    $("auth").classList.remove("hidden");
+  }
+
+  function showSpace(username) {
+    $("auth").classList.add("hidden");
+    $("welcome").textContent = "Welcome, " + username;
+    $("space").classList.remove("hidden");
+  }
+
+  async function submit() {
+    const username = $("username").value.trim();
+    const password = $("password").value;
+    $("error").textContent = "";
+    if (!username || !password) {
+      $("error").textContent = "Enter a username and a password.";
+      return;
+    }
+    $("submit").disabled = true;
+    try {
+      const data = await rpc(mode === "login" ? "login" : "signup", {
+        p_username: username,
+        p_password: password
+      });
+      localStorage.setItem(TOKEN_KEY, data.token);
+      $("password").value = "";
+      showSpace(data.username);
+    } catch (err) {
+      $("error").textContent = err.message;
+    } finally {
+      $("submit").disabled = false;
+    }
+  }
+
+  async function logout() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    if (token) { try { await rpc("logout", { p_token: token }); } catch (e) {} }
+    showAuth();
+  }
+
+  async function start() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) { showAuth(); return; }
+    try {
+      const me = await rpc("get_me", { p_token: token });
+      if (me && me.username) { showSpace(me.username); return; }
+    } catch (e) {}
+    localStorage.removeItem(TOKEN_KEY);
+    showAuth();
+  }
+
+  $("tab-login").addEventListener("click", () => setMode("login"));
+  $("tab-signup").addEventListener("click", () => setMode("signup"));
+  $("submit").addEventListener("click", submit);
+  $("logout").addEventListener("click", logout);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !$("auth").classList.contains("hidden")) submit();
+  });
+
+  start();
+</script>
+</body>
+</html>
