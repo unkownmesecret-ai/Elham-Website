@@ -6,10 +6,23 @@ const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const SB_URL = "https://wqljcztreeapiddakcan.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxbGpjenRyZWVhcGlkZGFrY2FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjI3NjQsImV4cCI6MjExMjEzODc2NH0.c8MoTbIOUZrUtoqizIkkPcgM2hL1cKHAeudFd1MUV0g";
 
+// R2_ACCOUNT_ID should be the 32-character id, but a pasted URL (with https://) is cleaned up too.
+// An ".eu." or ".fedramp." inside the pasted value selects that jurisdiction automatically.
+function r2Endpoint() {
+  const override = String(process.env.R2_ENDPOINT || "").trim();
+  if (override) {
+    try { return new URL(override).origin; } catch (e) {}
+  }
+  const raw = String(process.env.R2_ACCOUNT_ID || "").trim();
+  const idMatch = raw.match(/[0-9a-f]{32}/i);
+  const accountId = idMatch ? idMatch[0] : raw;
+  const jur = /\.(eu|fedramp)\./i.exec(raw);
+  return "https://" + accountId + (jur ? "." + jur[1].toLowerCase() : "") + ".r2.cloudflarestorage.com";
+}
+
 const s3 = new S3Client({
   region: "auto",
-  // Buckets created in the EU jurisdiction need R2_ENDPOINT set to https://<account-id>.eu.r2.cloudflarestorage.com
-  endpoint: (process.env.R2_ENDPOINT || ("https://" + String(process.env.R2_ACCOUNT_ID || "").trim() + ".r2.cloudflarestorage.com")).trim(),
+  endpoint: r2Endpoint(),
   credentials: {
     accessKeyId: process.env.R2_ACCESS_KEY_ID,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
