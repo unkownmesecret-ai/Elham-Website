@@ -269,6 +269,27 @@
   .strip + .hbar .sub { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #auth, #space { background: rgba(24,26,33,.76); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
   @media (prefers-reduced-motion: reduce) { .slice { transition: none; } #backdrop .slicer { animation: none; } }
+
+  /* ===== Step 23: Spotify dock. Fixed in the bottom-right corner, never moves. Minimised by default. ===== */
+  #music { position: fixed; right: 14px; bottom: 14px; z-index: 12; width: 190px; overflow: hidden; border: 1px solid var(--line); border-top: 3px solid var(--red);
+    border-radius: 12px; background: rgba(24,26,33,.95); box-shadow: 0 10px 28px rgba(0,0,0,.55); transition: width .25s ease; }
+  #music.open { width: min(340px, calc(100vw - 28px)); }
+  #music.hidden { display: none; }
+  .music-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; font: inherit; font-size: 18px; color: var(--text); background: transparent; border: 0; cursor: pointer; text-align: left; }
+  .music-toggle:focus-visible, #music .ghost:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .music-toggle .chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+  #music.open .chev { transform: rotate(180deg); }
+  .music-body { width: min(340px, calc(100vw - 28px)); max-height: 0; overflow: hidden; }
+  #music.open .music-body { max-height: 560px; padding: 0 10px 10px; }
+  .music-set { display: flex; gap: 8px; }
+  .music-set input { flex: 1; min-width: 0; }
+  .music-hint { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  #music-frame iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
+  .music-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .music-row .ghost { flex: 1 1 0; }
+  .music-row .music-hint { order: 3; flex: 1 1 100%; margin: 0; }
+  #music .error { min-height: 0; margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) { #music, .music-toggle .chev { transition: none; } }
   .viewer-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .hero { position: absolute; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
   .hero.emo { line-height: 1; white-space: nowrap; }
@@ -381,6 +402,30 @@
   </div>
 </div>
 
+<!-- Music dock (Spotify) -->
+<aside id="music" class="hidden" aria-label="Music player">
+  <button class="music-toggle" id="music-toggle" type="button" aria-expanded="false" aria-controls="music-body">
+    <span aria-hidden="true">&#9835;</span><span id="music-title">Music</span><span class="chev" aria-hidden="true">&#9650;</span>
+  </button>
+  <div class="music-body" id="music-body">
+    <div id="music-setup">
+      <div class="music-set">
+        <input id="music-input" placeholder="Paste a Spotify link" aria-label="Spotify link" autocomplete="off" spellcheck="false">
+        <button class="primary small" id="music-save" type="button">Save</button>
+        <button class="ghost hidden" id="music-cancel" type="button">Cancel</button>
+      </div>
+      <p class="music-hint">In Spotify: open a playlist, then Share, then Copy link.</p>
+    </div>
+    <div id="music-frame"></div>
+    <div class="music-row hidden" id="music-row">
+      <span class="music-hint">Press play once per visit. Full songs need you logged in to Spotify in this browser.</span>
+      <button class="ghost" id="music-change" type="button">Change</button>
+      <button class="ghost" id="music-remove" type="button">Remove</button>
+    </div>
+    <div class="error" id="music-err" role="alert"></div>
+  </div>
+</aside>
+
 <script>
   const SB_URL = "https://wqljcztreeapiddakcan.supabase.co";
   const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxbGpjenRyZWVhcGlkZGFrY2FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjI3NjQsImV4cCI6MjExMjEzODc2NH0.c8MoTbIOUZrUtoqizIkkPcgM2hL1cKHAeudFd1MUV0g";
@@ -429,6 +474,7 @@
     loadFolders();
     purgeQuietly();
     refreshToday();
+    musicLoad();
   }
 
   async function submit() {
@@ -460,6 +506,7 @@
     localStorage.removeItem(TOKEN_KEY);
     if (token) { try { await rpc("logout", { p_token: token }); } catch (e) {} }
     clearHeroes();
+    musicClear();
     showAuth();
   }
 
@@ -1493,6 +1540,9 @@
       bgLocked, (v) => localStorage.setItem("study_bg_lock", v ? "on" : "off")));
     card.appendChild(heroAmountRow());
     card.appendChild(heroManageRow());
+    const mus = flag("study_music", "off");
+    card.appendChild(settingRow("Music player", "The Spotify player in the bottom corner. Turning it off stops the music.",
+      mus.get, (v) => { mus.set(v); musicRender(); }));
     ov.appendChild(card);
     ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
     document.body.appendChild(ov);
@@ -1860,6 +1910,108 @@
     peek(card, { slot: "heroes-popup", size: 84, corners: ["br"], out: 0.1 });
   }
   $("heroes-btn").addEventListener("click", openHeroes);
+
+  // ---------- Step 23: Spotify music dock ----------
+  // The iframe lives in the one page, so the music keeps playing while you move between folders and files.
+  const MUSIC_RE = /^(playlist|album|track|artist|show|episode):[A-Za-z0-9]{22}$/;
+  const musicOn = () => localStorage.getItem("study_music") !== "off";
+  const musicOpen = () => localStorage.getItem("study_music_open") === "on";
+  let musicUri = "";          // saved link as "type:id"
+  let musicActive = false;    // true while you are inside your space
+  let musicEditing = false;
+
+  // Returns "type:id", "" for an empty box, or null when it is not a Spotify link
+  function parseSpotify(text) {
+    const t = String(text || "").trim();
+    if (!t) return "";
+    const m = t.match(/(?:open\.spotify\.com\/(?:embed\/)?(?:intl-[a-z-]+\/)?(?:user\/[^\/?#]+\/)?|spotify:(?:user:[^:]+:)?)(playlist|album|track|artist|show|episode)[\/:]([A-Za-z0-9]{22})(?![A-Za-z0-9])/i);
+    return m ? m[1].toLowerCase() + ":" + m[2] : null;
+  }
+  function musicEmbed(uri) { // the address is only ever built from a checked "type:id", never from raw text
+    if (!MUSIC_RE.test(uri || "")) return "";
+    const p = uri.split(":");
+    return "https://open.spotify.com/embed/" + p[0] + "/" + p[1] + "?utm_source=generator&theme=0";
+  }
+
+  function musicRender() {
+    const dock = $("music");
+    const show = musicActive && musicOn();
+    dock.classList.toggle("hidden", !show);
+    const fr = $("music-frame");
+    if (!show) { fr.textContent = ""; fr.dataset.uri = ""; return; }
+    const open = musicOpen();
+    dock.classList.toggle("open", open);
+    $("music-body").inert = !open;
+    $("music-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    $("music-title").textContent = musicUri ? "Music" : "Add music";
+    const setup = !musicUri || musicEditing;
+    $("music-setup").classList.toggle("hidden", !setup);
+    $("music-cancel").classList.toggle("hidden", !musicUri);
+    $("music-row").classList.toggle("hidden", !musicUri || musicEditing);
+    // Only rebuild the player when the link changes. Rebuilding it would restart the music.
+    if (!musicUri) { fr.textContent = ""; fr.dataset.uri = ""; }
+    else if (fr.dataset.uri !== musicUri || !fr.firstChild) {
+      fr.textContent = "";
+      const f = document.createElement("iframe");
+      f.title = "Spotify player";
+      f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+      f.style.height = /^(track|episode):/.test(musicUri) ? "152px" : "352px";
+      f.src = musicEmbed(musicUri);
+      fr.appendChild(f);
+      fr.dataset.uri = musicUri;
+    }
+  }
+  const musicError = (t) => { $("music-err").textContent = t || ""; };
+
+  async function musicLoad() {
+    musicActive = true;
+    musicError("");
+    musicRender();
+    try {
+      const v = await rpc("get_music", { p_token: token() });
+      musicUri = MUSIC_RE.test(v || "") ? v : "";
+    } catch (e) { musicError("Couldn't load your music link."); }
+    musicRender();
+  }
+  function musicClear() { // on log out: removes the player, which stops the music
+    musicActive = false; musicUri = ""; musicEditing = false; musicError("");
+    $("music-input").value = "";
+    musicRender();
+  }
+  async function musicSave() {
+    const raw = $("music-input").value;
+    const v = parseSpotify(raw);
+    if (v === "") { musicError("Paste a Spotify link first."); return; }
+    if (v === null) {
+      musicError(/spotify\.link/i.test(raw)
+        ? "Short spotify.link addresses can't be read. Open the playlist at open.spotify.com and copy that address."
+        : "That doesn't look like a Spotify playlist, album or track link.");
+      return;
+    }
+    $("music-save").disabled = true;
+    musicError("");
+    try {
+      await rpc("set_music", { p_token: token(), p_music: v });
+      musicUri = v; musicEditing = false;
+      $("music-input").value = "";
+    } catch (e) { musicError(e.message); }
+    $("music-save").disabled = false;
+    musicRender();
+  }
+  async function musicRemove() {
+    musicError("");
+    try {
+      await rpc("set_music", { p_token: token(), p_music: "" });
+      musicUri = ""; musicEditing = false;
+    } catch (e) { musicError(e.message); }
+    musicRender();
+  }
+  $("music-toggle").addEventListener("click", () => { localStorage.setItem("study_music_open", musicOpen() ? "off" : "on"); musicRender(); });
+  $("music-save").addEventListener("click", musicSave);
+  $("music-input").addEventListener("keydown", (e) => { if (e.key === "Enter") musicSave(); });
+  $("music-change").addEventListener("click", () => { musicEditing = true; musicError(""); musicRender(); $("music-input").focus(); });
+  $("music-cancel").addEventListener("click", () => { musicEditing = false; musicError(""); $("music-input").value = ""; musicRender(); });
+  $("music-remove").addEventListener("click", musicRemove);
 
   if (!token()) buildBackdrop(); // signed-out: emoji slices right away. Signed-in: wait for your pictures so the layout is picked once.
   setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
