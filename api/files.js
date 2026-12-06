@@ -97,58 +97,6 @@ module.exports = async (req, res) => {
       return res.json({ url, name: f.name, mime: f.mime });
     }
 
-    if (action === "diagnose") {
-      // Temporary: shows exactly what R2 answers, without exposing any secret.
-      const me = await rpc("get_me", { p_token: token });
-      if (!me) throw new Error("Not logged in");
-      const origin = req.headers.origin || "";
-      const out = { endpointHost: new URL(r2Endpoint()).host, bucket: Bucket, siteOrigin: origin };
-      const key = "diagnostics/" + Date.now() + ".txt";
-      try {
-        await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: "hello", ContentType: "text/plain" }));
-        out.directPut = "ok";
-      } catch (e) {
-        out.directPut = (e.name || "Error") + ": " + (e.message || "");
-      }
-      try {
-        const url = await getSignedUrl(
-          s3,
-          new PutObjectCommand({ Bucket, Key: key + ".signed", ContentType: "text/plain" }),
-          { expiresIn: 300 }
-        );
-        const u = new URL(url);
-        out.signedHeaders = u.searchParams.get("X-Amz-SignedHeaders");
-        out.queryParams = Array.from(u.searchParams.keys()).filter((k) => k !== "X-Amz-Signature" && k !== "X-Amz-Credential");
-        const put = await fetch(url, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "hello" });
-        out.presignedPut = { status: put.status, body: (await put.text()).slice(0, 300) };
-        try {
-          const pre = await fetch(url, {
-            method: "OPTIONS",
-            headers: {
-              Origin: origin || "https://example.com",
-              "Access-Control-Request-Method": "PUT",
-              "Access-Control-Request-Headers": "content-type"
-            }
-          });
-          out.preflight = {
-            status: pre.status,
-            allowOrigin: pre.headers.get("access-control-allow-origin"),
-            allowMethods: pre.headers.get("access-control-allow-methods"),
-            allowHeaders: pre.headers.get("access-control-allow-headers"),
-            body: (await pre.text()).slice(0, 300)
-          };
-        } catch (e) {
-          out.preflight = "could not run: " + e.message;
-        }
-      } catch (e) {
-        out.presignedError = e.message;
-      }
-      for (const k of [key, key + ".signed"]) {
-        try { await s3.send(new DeleteObjectCommand({ Bucket, Key: k })); } catch (e) {}
-      }
-      return res.json(out);
-    }
-
     if (action === "purge") {
       // Removes R2 objects for files that were deleted (or lived in a deleted folder).
       const keys = (await rpc("list_pending_deletes", { p_token: token })) || [];
