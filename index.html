@@ -54,7 +54,7 @@
   .primary:disabled { opacity: .6; cursor: wait; }
   .error { min-height: 20px; margin-top: 14px; color: #ff7b7b; font-size: 14px; }
   .hidden { display: none; }
-  .space { max-width: 720px; }
+  .space { max-width: 980px; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .ghost {
     padding: 8px 14px; font: inherit; color: var(--text); background: transparent;
@@ -85,6 +85,25 @@
   }
   .acts button:hover { border-color: var(--red); }
   #folders { margin-top: 16px; }
+  .row.selected { background: rgba(226,54,54,.14); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 4px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  h2 { margin: 22px 0 4px; font-size: 18px; }
+  .small { width: auto; margin: 10px 0 0; padding: 9px 16px; }
+  .status { margin-top: 10px; min-height: 18px; color: var(--gold); font-size: 13px; }
+  .filelist { list-style: none; margin: 8px 0 0; padding: 0; }
+  .filelist li { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .fi-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .fi-name:hover { color: var(--gold); }
+  .fi-size { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .viewer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--bg); }
+  .viewer.hidden { display: none; }
+  .viewer-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #viewer-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  #viewer-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 0; }
+  #viewer-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  #viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #viewer-body .msg { color: var(--muted); padding: 24px; text-align: center; }
 </style>
 </head>
 <body>
@@ -118,13 +137,38 @@
     </div>
     <button class="ghost" id="logout" type="button">Log out</button>
   </div>
+  <div class="cols"><div>
   <div class="addbar">
     <input id="new-folder" maxlength="60" placeholder="New folder name, e.g. CS101">
     <button class="primary" id="add-folder" type="button">Add folder</button>
   </div>
   <div class="error" id="folder-error" role="alert"></div>
   <div id="folders"></div>
+  </div>
+
+  <section id="files-panel">
+    <h2 id="files-title" style="margin-top:22px">Files</h2>
+    <p class="sub" id="files-hint">Click a folder to see its files.</p>
+    <div id="files-actions" class="hidden">
+      <input type="file" id="file-input" multiple hidden>
+      <button class="primary small" id="upload-btn" type="button">Upload files</button>
+    </div>
+    <div class="status" id="upload-status"></div>
+    <div class="error" id="file-error" role="alert" style="margin-top:4px"></div>
+    <ul id="files" class="filelist"></ul>
+  </section>
+  </div>
 </main>
+
+<!-- File viewer -->
+<div id="viewer" class="viewer hidden">
+  <div class="viewer-bar">
+    <span id="viewer-title"></span>
+    <button class="ghost" id="viewer-download" type="button">Download</button>
+    <button class="ghost" id="viewer-close" type="button">Close</button>
+  </div>
+  <div id="viewer-body"></div>
+</div>
 
 <script>
   const SB_URL = "https://wqljcztreeapiddakcan.supabase.co";
@@ -171,6 +215,7 @@
     $("welcome").textContent = "Welcome, " + username;
     $("space").classList.remove("hidden");
     loadFolders();
+    purgeQuietly();
   }
 
   async function submit() {
@@ -217,6 +262,7 @@
 
   // ---------- Folders ----------
   let folders = [];
+  let selectedId = null;
   const openIds = new Set();
   const token = () => localStorage.getItem(TOKEN_KEY);
 
@@ -225,8 +271,10 @@
   async function loadFolders() {
     try {
       folders = (await rpc("list_folders", { p_token: token() })) || [];
+      if (selectedId && !folders.some((x) => x.id === selectedId)) selectedId = null;
       folderError("");
       renderFolders();
+      loadFiles();
     } catch (err) {
       folderError(err.message);
     }
@@ -269,7 +317,7 @@
       const isOpen = openIds.has(f.id);
 
       const row = document.createElement("div");
-      row.className = "row";
+      row.className = "row" + (f.id === selectedId ? " selected" : "");
 
       const caret = document.createElement("button");
       caret.type = "button";
@@ -286,7 +334,12 @@
       const name = document.createElement("span");
       name.className = "fname";
       name.textContent = f.name;
-      name.addEventListener("click", toggle);
+      name.addEventListener("click", () => {
+        selectedId = f.id;
+        if (kids.length) openIds.add(f.id);
+        renderFolders();
+        loadFiles();
+      });
 
       const acts = document.createElement("div");
       acts.className = "acts";
@@ -338,10 +391,218 @@
       await rpc("delete_folder", { p_token: token(), p_id: f.id });
       openIds.delete(f.id);
       await loadFolders();
+      purgeQuietly();
     } catch (err) {
       folderError(err.message);
     }
   }
+
+  // ---------- Files (stored in Cloudflare R2) ----------
+  const MAX_BYTES = 50 * 1024 * 1024;
+  let files = [];
+  let currentFile = null;
+
+  function fileError(msg) { $("file-error").textContent = msg || ""; }
+
+  // Talks to our Vercel function (/api/files), which hands out temporary R2 links
+  async function api(payload) {
+    const res = await fetch("/api/files", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ token: token() }, payload))
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error(data.error || "Server error (" + res.status + ")");
+    return data;
+  }
+
+  // Removes R2 objects for deleted files; safe to ignore failures, it retries next time
+  function purgeQuietly() { api({ action: "purge" }).catch(() => {}); }
+
+  function formatSize(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    return (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  function renderFilesPanel() {
+    const f = folders.find((x) => x.id === selectedId);
+    $("files-title").textContent = f ? "Files in " + f.name : "Files";
+    $("files-hint").classList.toggle("hidden", !!f);
+    $("files-actions").classList.toggle("hidden", !f);
+    if (!f) { files = []; $("files").textContent = ""; fileError(""); }
+  }
+
+  async function loadFiles() {
+    renderFilesPanel();
+    if (!selectedId) return;
+    const id = selectedId;
+    try {
+      const list = (await rpc("list_files", { p_token: token(), p_folder_id: id })) || [];
+      if (id !== selectedId) return;
+      files = list;
+      renderFiles();
+    } catch (err) {
+      fileError(err.message);
+    }
+  }
+
+  function renderFiles() {
+    const ul = $("files");
+    ul.textContent = "";
+    if (!files.length) {
+      const li = document.createElement("li");
+      li.style.color = "var(--muted)";
+      li.textContent = "No files here yet. Press Upload files.";
+      ul.appendChild(li);
+      return;
+    }
+    files.forEach((f) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "fi-name";
+      name.textContent = f.name;
+      name.title = "Open";
+      name.addEventListener("click", () => openFile(f));
+      const size = document.createElement("span");
+      size.className = "fi-size";
+      size.textContent = formatSize(f.size);
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      acts.style.opacity = "1";
+      acts.appendChild(smallButton("Open", "Open this file", () => openFile(f)));
+      acts.appendChild(smallButton("Rename", "Rename this file", () => renameFile(f)));
+      acts.appendChild(smallButton("Delete", "Delete this file", () => deleteFile(f)));
+      li.append(name, size, acts);
+      ul.appendChild(li);
+    });
+  }
+
+  async function uploadFiles(list) {
+    const folderId = selectedId;
+    if (!folderId) return;
+    fileError("");
+    for (const file of Array.from(list)) {
+      if (file.size > MAX_BYTES) { fileError(file.name + " is over 50 MB, skipped."); continue; }
+      $("upload-status").textContent = "Uploading " + file.name + "...";
+      let fileId = null;
+      try {
+        const info = await api({
+          action: "upload-url", folder_id: folderId, name: file.name, size: file.size, type: file.type
+        });
+        fileId = info.file_id;
+        let put;
+        try {
+          put = await fetch(info.url, { method: "PUT", headers: { "Content-Type": info.contentType }, body: file });
+        } catch (netErr) {
+          throw new Error("Upload was blocked. Check the CORS settings on your R2 bucket.");
+        }
+        if (!put.ok) throw new Error("Storage refused the upload (" + put.status + ").");
+        fileId = null;
+      } catch (err) {
+        fileError(err.message);
+        if (fileId) {
+          try { await rpc("delete_file", { p_token: token(), p_id: fileId }); } catch (e) {}
+          purgeQuietly();
+        }
+      }
+    }
+    $("upload-status").textContent = "";
+    $("file-input").value = "";
+    if (folderId === selectedId) await loadFiles();
+  }
+
+  async function openFile(f) {
+    currentFile = f;
+    const body = $("viewer-body");
+    $("viewer-title").textContent = f.name;
+    body.textContent = "";
+    const loading = document.createElement("div");
+    loading.className = "msg";
+    loading.textContent = "Opening...";
+    body.appendChild(loading);
+    $("viewer").classList.remove("hidden");
+    try {
+      const v = await api({ action: "view-url", file_id: f.id });
+      if (currentFile !== f) return;
+      body.textContent = "";
+      const ext = f.name.split(".").pop().toLowerCase();
+      if (v.mime === "application/pdf" || ext === "pdf") {
+        const frame = document.createElement("iframe");
+        frame.src = v.url;
+        frame.title = f.name;
+        body.appendChild(frame);
+      } else if ((v.mime || "").indexOf("image/") === 0) {
+        const img = document.createElement("img");
+        img.src = v.url;
+        img.alt = f.name;
+        body.appendChild(img);
+      } else {
+        const m = document.createElement("div");
+        m.className = "msg";
+        m.textContent = "This file type can't be previewed here. Press Download to open it on your computer.";
+        body.appendChild(m);
+      }
+    } catch (err) {
+      body.textContent = "";
+      const m = document.createElement("div");
+      m.className = "msg";
+      m.textContent = err.message;
+      body.appendChild(m);
+    }
+  }
+
+  function closeViewer() {
+    currentFile = null;
+    $("viewer-body").textContent = "";
+    $("viewer").classList.add("hidden");
+  }
+
+  async function downloadCurrent() {
+    if (!currentFile) return;
+    try {
+      const v = await api({ action: "view-url", file_id: currentFile.id, download: true });
+      const a = document.createElement("a");
+      a.href = v.url;
+      a.download = currentFile.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (err) {
+      fileError(err.message);
+    }
+  }
+
+  async function renameFile(f) {
+    const name = (prompt("Rename file:", f.name) || "").trim();
+    if (!name || name === f.name) return;
+    try {
+      await rpc("rename_file", { p_token: token(), p_id: f.id, p_name: name });
+      await loadFiles();
+    } catch (err) {
+      fileError(err.message);
+    }
+  }
+
+  async function deleteFile(f) {
+    if (!confirm("Delete \"" + f.name + "\"? This can't be undone.")) return;
+    try {
+      await rpc("delete_file", { p_token: token(), p_id: f.id });
+      await loadFiles();
+      purgeQuietly();
+    } catch (err) {
+      fileError(err.message);
+    }
+  }
+
+  $("upload-btn").addEventListener("click", () => $("file-input").click());
+  $("file-input").addEventListener("change", (e) => uploadFiles(e.target.files));
+  $("viewer-close").addEventListener("click", closeViewer);
+  $("viewer-download").addEventListener("click", downloadCurrent);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("viewer").classList.contains("hidden")) closeViewer();
+  });
 
   $("add-folder").addEventListener("click", () => addFolder(null));
   $("new-folder").addEventListener("keydown", (e) => { if (e.key === "Enter") addFolder(null); });
