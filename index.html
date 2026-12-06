@@ -172,6 +172,25 @@
   .burst small { font-size: clamp(20px, 5vw, 34px); letter-spacing: 2px; }
   .burst b { font-weight: 400; font-size: clamp(28px, 8vw, 58px); max-width: 62%; overflow-wrap: anywhere; line-height: 1; color: var(--red); }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; } }
+  /* ===== Step 20: folder icon tiles ===== */
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
+  .crumb { padding: 5px 10px; font-size: 15px; } .sep { color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 18px 14px; margin-top: 8px; }
+  .tile { position: relative; text-align: center; cursor: pointer; animation: pop .35s both; outline: none; }
+  .fshape { position: relative; height: 72px; margin: 16px 8px 0; background: var(--fc); border: 2px solid #000; border-radius: 4px 9px 9px 9px;
+    box-shadow: 3px 3px 0 #000; display: flex; align-items: center; justify-content: center; font-size: 30px; transition: transform .15s; }
+  .fshape::before { content: ""; position: absolute; left: -2px; top: -15px; width: 46%; height: 15px; background: var(--fc); border: 2px solid #000; border-bottom: 0; border-radius: 7px 7px 0 0; }
+  .tile:hover .fshape, .tile:focus-visible .fshape { transform: translateY(-4px) rotate(-1.5deg); }
+  .tname { margin-top: 9px; font-weight: 700; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tacts { position: absolute; top: -4px; right: -2px; display: none; gap: 3px; }
+  .tile:hover .tacts, .tile:focus-within .tacts { display: flex; }
+  .tacts button { padding: 3px 7px; font: inherit; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid #3a3d4a; border-radius: 5px; cursor: pointer; }
+  .tacts button:hover { border-color: var(--red); }
+  .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; }
+  .sw { width: 24px; height: 24px; padding: 0; border: 2px solid #000; border-radius: 50%; cursor: pointer; font-size: 15px; line-height: 1; background: var(--bg); }
+  .sw.on { outline: 3px solid var(--gold); outline-offset: 1px; }
+  .sw-icon { width: 34px; height: 34px; border-radius: 8px; }
+  input[type="color"].sw { padding: 0; width: 28px; height: 28px; }
 </style>
 </head>
 <body>
@@ -210,7 +229,10 @@
     <input id="new-folder" maxlength="60" placeholder="New folder name, e.g. CS101">
     <button class="primary" id="add-folder" type="button">Add folder</button>
   </div>
+  <div class="sub" style="margin:12px 0 0">Color for new folders:</div>
+  <div id="swatch-box"></div>
   <div class="error" id="folder-error" role="alert"></div>
+  <div class="crumbs" id="crumbs"></div>
   <div id="folders"></div>
   </div>
 
@@ -375,23 +397,148 @@
     }
   }
 
+  const PALETTE = ["#e23636", "#f0b429", "#1f6fe0", "#2fb36d", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316", "#94a3b8"];
+  const ICONS = ["\uD83D\uDCC1", "\uD83D\uDCDA", "\uD83E\uDDEA", "\uD83E\uDDEE", "\uD83D\uDCBB", "\uD83E\uDDEC", "\uD83D\uDCD0", "\uD83C\uDFA8", "\uD83C\uDF0D", "\u2696\uFE0F", "\uD83D\uDEE1\uFE0F", "\u26A1", "\uD83D\uDD77\uFE0F", "\uD83D\uDD28", "\uD83E\uDDB8", "\u2B50"];
+
+  function openFolder(id) {
+    selectedId = id;
+    sfxTone(520, 0.09, "triangle", 0.06);
+    renderFolders();
+    loadFiles();
+  }
+
+  function renderCrumbs() {
+    const box = $("crumbs");
+    box.textContent = "";
+    const path = [];
+    let cur = folders.find((f) => f.id === selectedId);
+    while (cur) { path.unshift(cur); cur = folders.find((f) => f.id === cur.parent_id); }
+    const mk = (label, id) => {
+      const b = el("button", "ghost crumb", label);
+      b.type = "button";
+      b.addEventListener("click", () => openFolder(id));
+      return b;
+    };
+    box.appendChild(mk("Home", null));
+    path.forEach((f) => { box.appendChild(el("span", "sep", "\u203A")); box.appendChild(mk((f.icon || ICONS[0]) + " " + f.name, f.id)); });
+  }
+
+  function folderTile(f) {
+    const kids = folders.filter((x) => x.parent_id === f.id).length;
+    const t = el("div", "tile");
+    t.style.setProperty("--fc", f.color || PALETTE[0]);
+    t.tabIndex = 0;
+    t.setAttribute("role", "button");
+    t.appendChild(el("div", "fshape", f.icon || ICONS[0]));
+    const name = el("div", "tname", f.name);
+    name.title = f.name;
+    t.appendChild(name);
+    const acts = el("div", "tacts");
+    acts.appendChild(smallButton("Edit", "Rename, color and icon", (e) => { e.stopPropagation(); editFolder(f); }));
+    acts.appendChild(smallButton("Delete", "Delete this folder", (e) => { e.stopPropagation(); deleteFolder(f, kids); }));
+    t.appendChild(acts);
+    t.addEventListener("click", () => openFolder(f.id));
+    t.addEventListener("keydown", (e) => { if (e.key === "Enter") openFolder(f.id); });
+    return t;
+  }
+
   function renderFolders() {
+    renderCrumbs();
     const root = $("folders");
     root.textContent = "";
-    if (!folders.length) {
-      const p = document.createElement("div");
-      p.className = "empty";
-      p.textContent = "No folders yet. Type a name above and press Add folder.";
-      root.appendChild(p);
+    const here = folders.filter((f) => (f.parent_id || null) === selectedId);
+    if (!here.length) {
+      root.appendChild(el("div", "empty", selectedId
+        ? "No folders inside here yet. Add one above, or upload files on the right."
+        : "No folders yet. Type a name above and press Add folder."));
       return;
     }
-    const byParent = new Map();
-    folders.forEach((f) => {
-      const key = f.parent_id || "root";
-      if (!byParent.has(key)) byParent.set(key, []);
-      byParent.get(key).push(f);
+    const grid = el("div", "tiles");
+    here.forEach((f) => grid.appendChild(folderTile(f)));
+    root.appendChild(grid);
+  }
+
+  // Row of choices; mode "color" shows swatches plus a custom picker, mode "icon" shows emoji buttons
+  function choiceRow(mode, initial, onPick) {
+    const row = el("div", "swatches");
+    let cur = initial;
+    const paint = () => Array.from(row.children).forEach((b) => { if (b.dataset && b.dataset.v) b.classList.toggle("on", b.dataset.v === cur); });
+    const pick = (v) => { cur = v; paint(); onPick(v); };
+    (mode === "color" ? PALETTE : ICONS).forEach((v) => {
+      const b = el("button", mode === "color" ? "sw" : "sw sw-icon", mode === "color" ? "" : v);
+      b.type = "button";
+      b.dataset.v = v;
+      if (mode === "color") b.style.background = v;
+      b.addEventListener("click", () => pick(v));
+      row.appendChild(b);
     });
-    root.appendChild(buildList("root", byParent));
+    if (mode === "color") {
+      const cp = document.createElement("input");
+      cp.type = "color";
+      cp.className = "sw";
+      cp.title = "Pick any color";
+      cp.value = /^#[0-9a-f]{6}$/i.test(initial) ? initial : PALETTE[0];
+      cp.addEventListener("input", () => pick(cp.value));
+      row.appendChild(cp);
+    }
+    paint();
+    return row;
+  }
+
+  function editFolder(f) {
+    let color = f.color || PALETTE[0];
+    let icon = f.icon || ICONS[0];
+    const ov = el("div", "overlay");
+    const card = el("div", "card");
+    card.style.width = "100%";
+    card.style.maxWidth = "440px";
+    card.appendChild(el("h1", "", "Edit folder"));
+    const name = document.createElement("input");
+    name.value = f.name;
+    name.maxLength = 60;
+    card.appendChild(el("label", "", "Name"));
+    card.appendChild(name);
+    card.appendChild(el("label", "", "Color"));
+    card.appendChild(choiceRow("color", color, (v) => { color = v; }));
+    card.appendChild(el("label", "", "Icon"));
+    card.appendChild(choiceRow("icon", icon, (v) => { icon = v; }));
+    const err = el("div", "error");
+    card.appendChild(err);
+    const save = el("button", "primary", "Save");
+    save.type = "button";
+    const cancel = el("button", "ghost", "Cancel");
+    cancel.type = "button";
+    cancel.style.cssText = "width:100%;margin-top:10px;padding:11px";
+    cancel.addEventListener("click", () => ov.remove());
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const nm = name.value.trim();
+        if (nm && nm !== f.name) await rpc("rename_folder", { p_token: token(), p_id: f.id, p_name: nm });
+        await rpc("set_folder_style", { p_token: token(), p_id: f.id, p_color: color, p_icon: icon });
+        ov.remove();
+        await loadFolders();
+      } catch (e) {
+        err.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    card.append(save, cancel);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    name.focus();
+  }
+
+  async function addFolderHere() {
+    const name = $("new-folder").value.trim();
+    if (!name) return;
+    try {
+      await rpc("create_folder", { p_token: token(), p_name: name, p_parent_id: selectedId, p_color: newColor, p_icon: null });
+      $("new-folder").value = "";
+      await loadFolders();
+    } catch (err) {
+      folderError(err.message);
+    }
   }
 
   function smallButton(label, title, onClick) {
@@ -981,8 +1128,10 @@
     if (e.key === "Escape" && !$("viewer").classList.contains("hidden")) closeViewer();
   });
 
-  $("add-folder").addEventListener("click", () => addFolder(null));
-  $("new-folder").addEventListener("keydown", (e) => { if (e.key === "Enter") addFolder(null); });
+  let newColor = localStorage.getItem("study_new_color") || PALETTE[0];
+  $("swatch-box").appendChild(choiceRow("color", newColor, (v) => { newColor = v; localStorage.setItem("study_new_color", v); }));
+  $("add-folder").addEventListener("click", addFolderHere);
+  $("new-folder").addEventListener("keydown", (e) => { if (e.key === "Enter") addFolderHere(); });
 
   $("tab-login").addEventListener("click", () => setMode("login"));
   $("tab-signup").addEventListener("click", () => setMode("signup"));
