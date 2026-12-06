@@ -152,8 +152,10 @@
     <div id="files-actions" class="hidden">
       <input type="file" id="file-input" multiple hidden>
       <button class="primary small" id="upload-btn" type="button">Upload files</button>
+      <button class="ghost small" id="diag-btn" type="button" style="margin-left:8px">Test storage</button>
     </div>
     <div class="status" id="upload-status"></div>
+    <pre id="diag-out" class="hidden" style="white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:10px;user-select:text"></pre>
     <div class="error" id="file-error" role="alert" style="margin-top:4px"></div>
     <ul id="files" class="filelist"></ul>
   </section>
@@ -598,6 +600,17 @@
       fileError(err.message);
     }
   }
+
+  $("diag-btn").addEventListener("click", async () => {
+    const out = $("diag-out");
+    out.classList.remove("hidden");
+    out.textContent = "Testing...";
+    try {
+      out.textContent = JSON.stringify(await api({ action: "diagnose" }), null, 2);
+    } catch (err) {
+      out.textContent = err.message;
+    }
+  });
 
   $("upload-btn").addEventListener("click", () => $("file-input").click());
   $("file-input").addEventListener("change", (e) => uploadFiles(e.target.files));
