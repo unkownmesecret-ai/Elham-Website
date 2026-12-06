@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Study Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #0e0f13;
@@ -125,6 +128,50 @@
   .srow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
   .slabel { min-width: 0; overflow-wrap: anywhere; }
   .sval { color: var(--gold); white-space: nowrap; font-weight: 700; }
+  /* ===== Phase E: Marvel look ===== */
+  body {
+    font-family: "Barlow Condensed", "Arial Narrow", "Trebuchet MS", sans-serif; font-size: 18px;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,.07) 1.2px, transparent 1.7px) 0 0 / 14px 14px,
+      radial-gradient(ellipse at 50% 0%, #3a0d12 0%, #0e0f13 62%) fixed;
+  }
+  h1, h2, .primary, #alarm-title, .sbig { font-family: Bangers, Impact, sans-serif; letter-spacing: 1.5px; font-weight: 400; }
+  h1 { font-size: 34px; } h2 { font-size: 24px; color: var(--gold); }
+  .card { border: 3px solid #f1f1f4; border-top-width: 3px; box-shadow: 7px 7px 0 var(--red); animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
+  .primary, .ghost, .tab, .acts button { border: 2px solid #000; box-shadow: 3px 3px 0 #000; transition: transform .08s, box-shadow .08s, background .15s; }
+  .ghost, .tab, .acts button { border-color: #3a3d4a; box-shadow: 2px 2px 0 #000; }
+  .primary { font-size: 20px; }
+  .primary:hover, .ghost:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
+  .primary:active, .ghost:active { transform: translate(2px, 2px); box-shadow: 0 0 0 #000; }
+  .row { transition: transform .12s, background .12s; } .row:hover { transform: translateX(4px); }
+  .filelist li { animation: slideIn .3s both; }
+  #sound-btn { position: fixed; top: 10px; right: 10px; z-index: 60; }
+  @keyframes pop { from { transform: scale(.85) rotate(-1.5deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes slideIn { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes pulse { 50% { transform: scale(1.07); } }
+  @keyframes flipIn { to { transform: rotateY(0); } }
+  @keyframes slam { to { transform: scale(1) rotate(-3deg); opacity: 1; } }
+  @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
+
+  #intro { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; flex-direction: column; overflow: hidden; }
+  #intro.hidden { display: none; }
+  #intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .enter-btn { font-family: Bangers, Impact, sans-serif; font-size: clamp(32px, 8vw, 64px); letter-spacing: 3px; color: #fff; background: var(--red);
+    border: 5px solid #fff; padding: 14px 40px; cursor: pointer; transform: rotate(-2deg); box-shadow: 8px 8px 0 var(--gold); animation: pulse 1.2s infinite; }
+  .panels { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(5, 1fr); gap: 3px; background: #000; }
+  .pn { background: var(--c); transform: rotateY(90deg); animation: flipIn .45s forwards; animation-delay: var(--d);
+    background-image: radial-gradient(circle at 1px 1px, rgba(0,0,0,.25) 1.4px, transparent 2px); background-size: 9px 9px; }
+  .slam { position: relative; font-family: Bangers, Impact, sans-serif; font-size: min(15vw, 130px); color: #fff; background: var(--red);
+    padding: .08em .35em; border: 7px solid #fff; transform: scale(3.5) rotate(-8deg); opacity: 0; animation: slam .45s cubic-bezier(.2,1.6,.4,1) forwards; animation-delay: 2.2s; }
+  #intro-skip { position: absolute; right: 16px; bottom: 16px; z-index: 2; }
+
+  #welcome-fx { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.65); cursor: pointer; animation: fadeOut .4s 2.1s forwards; }
+  .burst { width: min(88vw, 540px); aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--gold); color: #111;
+    font-family: Bangers, Impact, sans-serif; clip-path: polygon(50% 0,60% 18%,82% 6%,78% 28%,100% 30%,84% 46%,98% 64%,76% 66%,80% 90%,60% 80%,50% 100%,40% 80%,20% 90%,24% 66%,2% 64%,16% 46%,0 30%,22% 28%,18% 6%,40% 18%);
+    animation: pop .55s cubic-bezier(.2,1.6,.4,1) both; }
+  .burst small { font-size: clamp(20px, 5vw, 34px); letter-spacing: 2px; }
+  .burst b { font-weight: 400; font-size: clamp(28px, 8vw, 58px); max-width: 62%; overflow-wrap: anywhere; line-height: 1; color: var(--red); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -180,6 +227,10 @@
   </section>
   </div>
 </main>
+
+<!-- Entrance -->
+<div id="intro"></div>
+<button class="ghost" id="sound-btn" type="button">Sound: on</button>
 
 <!-- File viewer -->
 <div id="viewer" class="viewer hidden">
@@ -254,6 +305,7 @@
   }
 
   function showSpace(username) {
+    welcomeFx(username);
     $("auth").classList.add("hidden");
     $("welcome").textContent = "Welcome, " + username;
     $("space").classList.remove("hidden");
@@ -940,7 +992,131 @@
     if (e.key === "Enter" && !$("auth").classList.contains("hidden")) submit();
   });
 
-  start();
+  // ---------- Phase E: sounds, entrance and welcome ----------
+  let soundOn = localStorage.getItem("study_sound") !== "off";
+  function paintSound() { $("sound-btn").textContent = soundOn ? "Sound: on" : "Sound: off"; }
+  $("sound-btn").addEventListener("click", () => {
+    soundOn = !soundOn;
+    localStorage.setItem("study_sound", soundOn ? "on" : "off");
+    paintSound();
+  });
+  paintSound();
+
+  // Generated effects (no audio files needed). The study timer alarm always rings, even when muted.
+  function sfxTone(freq, dur, type, vol, when) {
+    if (!soundOn || !audioCtx) return;
+    const t = audioCtx.currentTime + (when || 0);
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  const sfxClick = () => sfxTone(660, 0.07, "square", 0.05);
+  function sfxWhoosh() {
+    if (!soundOn || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.7, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const f = audioCtx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(3500, t + 0.6);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination); src.start(t);
+  }
+  function sfxBoom() {
+    if (!soundOn || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.7);
+    g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 1);
+  }
+  document.addEventListener("pointerdown", ensureAudio);
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("button")) sfxClick(); });
+
+  // ----- entrance: click to enter -> video (assets/intro.mp4) or the built-in comic flip -> app -----
+  let introDone = false;
+  const introTimers = [];
+  function finishIntro() {
+    if (introDone) return;
+    introDone = true;
+    introTimers.forEach(clearTimeout);
+    const box = $("intro");
+    box.style.transition = "opacity .5s";
+    box.style.opacity = "0";
+    setTimeout(() => { box.classList.add("hidden"); box.textContent = ""; }, 520);
+    start();
+  }
+
+  function comicIntro(box) {
+    const colors = ["#e23636", "#f0b429", "#1f4fd8", "#f1f1f4", "#14151b", "#e23636", "#f0b429"];
+    const grid = el("div", "panels");
+    for (let i = 0; i < 40; i++) {
+      const p = el("div", "pn");
+      p.style.setProperty("--c", colors[Math.floor(Math.random() * colors.length)]);
+      p.style.setProperty("--d", (Math.random() * 1.6).toFixed(2) + "s");
+      grid.appendChild(p);
+    }
+    box.appendChild(grid);
+    box.appendChild(el("div", "slam", "STUDY SPACE"));
+    sfxWhoosh();
+    introTimers.push(setTimeout(sfxWhoosh, 900));
+    introTimers.push(setTimeout(sfxBoom, 2250));
+    introTimers.push(setTimeout(finishIntro, 4300));
+  }
+
+  function playIntro() {
+    const box = $("intro");
+    box.textContent = "";
+    const skip = el("button", "ghost", "Skip");
+    skip.id = "intro-skip";
+    skip.addEventListener("click", finishIntro);
+    box.appendChild(skip);
+    // If you add assets/intro.mp4 to the repo it plays here; otherwise the comic flip plays.
+    const v = document.createElement("video");
+    v.playsInline = true;
+    v.preload = "auto";
+    v.src = "assets/intro.mp4";
+    let started = false;
+    const fallback = () => { if (started || introDone) return; started = true; v.remove(); comicIntro(box); };
+    v.addEventListener("error", fallback);
+    v.addEventListener("ended", finishIntro);
+    v.addEventListener("playing", () => { started = true; });
+    v.addEventListener("canplay", () => { v.play().catch(fallback); });
+    box.insertBefore(v, skip);
+    introTimers.push(setTimeout(() => { if (!started) fallback(); }, 3000));
+  }
+
+  function boot() {
+    const box = $("intro");
+    const b = el("button", "enter-btn", "CLICK TO ENTER");
+    b.addEventListener("click", () => { ensureAudio(); sfxWhoosh(); playIntro(); });
+    box.appendChild(b);
+  }
+
+  // ----- welcome burst after you get in -----
+  function welcomeFx(name) {
+    const old = $("welcome-fx");
+    if (old) old.remove();
+    const fx = el("div");
+    fx.id = "welcome-fx";
+    const burst = el("div", "burst");
+    burst.appendChild(el("small", "", "WELCOME BACK"));
+    burst.appendChild(el("b", "", name + "!"));
+    fx.appendChild(burst);
+    fx.addEventListener("click", () => fx.remove());
+    document.body.appendChild(fx);
+    sfxWhoosh();
+    setTimeout(sfxBoom, 180);
+    setTimeout(() => fx.remove(), 2600);
+  }
+
+  boot();
 </script>
 </body>
 </html>
