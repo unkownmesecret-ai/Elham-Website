@@ -496,7 +496,10 @@
         try {
           put = await fetch(info.url, { method: "PUT", headers: { "Content-Type": info.contentType }, body: file });
         } catch (netErr) {
-          throw new Error("Upload was blocked. Check the CORS settings on your R2 bucket.");
+          let host = "";
+          try { host = new URL(info.url).host; } catch (e) {}
+          throw new Error("Couldn't reach storage" + (host ? " (" + host + ")" : "") +
+            ". Press F12, open the Console tab and read the red error to see why.");
         }
         if (!put.ok) throw new Error("Storage refused the upload (" + put.status + ").");
         fileId = null;
