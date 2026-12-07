@@ -56,7 +56,7 @@
   .primary:hover { background: var(--red-dark); }
   .primary:disabled { opacity: .6; cursor: wait; }
   .error { min-height: 20px; margin-top: 14px; color: #ff7b7b; font-size: 14px; }
-  .hidden { display: none; }
+  .hidden { display: none !important; }
   .space { max-width: 980px; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .ghost {
@@ -98,6 +98,7 @@
   .filelist li { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid var(--line); }
   .fi-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   .fi-name:hover { color: var(--gold); }
+  @media (max-width: 520px) { .filelist li { flex-wrap: wrap; row-gap: 6px; } .fi-name { flex: 1 1 140px; } .filelist .acts { margin-left: auto; } }
   .fi-size { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .viewer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--bg); }
   .viewer.hidden { display: none; }
@@ -109,12 +110,62 @@
   #viewer-body .msg { color: var(--muted); padding: 24px; text-align: center; }
   .viewer-bar { flex-wrap: wrap; }
   .clock { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; min-width: 44px; text-align: center; }
-  .timerbox { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
-  #timer-min { width: 64px; padding: 6px 8px; }
   .overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.78); padding: 20px; }
   .overlay.hidden { display: none; }
   #alarm-actions { display: grid; gap: 8px; margin-top: 18px; }
   #alarm-actions button { width: 100%; margin: 0; padding: 12px; }
+
+  /* ===== Viewer top line, timer and popup ===== */
+  .viewer-bar { position: relative; gap: 12px; padding: 8px 14px; }
+  .vheroes { display: flex; align-items: center; padding-right: 10px; }
+  .vheroes:empty { display: none; }
+  .vchip { position: relative; flex: none; width: 36px; height: 44px; margin-right: -10px; background: var(--gold); clip-path: polygon(24% 0, 100% 0, 76% 100%, 0 100%); }
+  .vchip img { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); object-fit: cover; object-position: 50% 8%;
+    clip-path: polygon(24% 0, 100% 0, 76% 100%, 0 100%); background: radial-gradient(circle at 50% 35%, #5a1a22, #14151b 80%); -webkit-user-drag: none; user-select: none; }
+  .vstat { display: inline-flex; align-items: baseline; gap: 8px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.04); }
+  .vstat-l { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tw { display: flex; align-items: center; }
+  .tw-pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 7px 14px; }
+  .tw-pill[aria-expanded="true"] { border-color: var(--gold); }
+  .tw-run { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.04); }
+  .tw-run.paused .rf { opacity: .35; }
+  .tw-time { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--gold); min-width: 3.4ch; text-align: center; }
+  .tw-run.paused .tw-time { color: var(--muted); }
+  .tw-btn { padding: 6px 12px; border-radius: 999px; }
+  .tw-pop { position: absolute; top: 100%; right: 14px; z-index: 6; margin-top: 8px; width: min(300px, calc(100vw - 28px)); padding: 16px;
+    border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+  .tw-title { font-weight: 700; margin-bottom: 12px; }
+  .tw-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .tw-presets button { margin: 0; padding: 10px 0; border-radius: 10px; font-size: 18px; }
+  .tw-presets button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1a1405; }
+  .tw-custom { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0; color: var(--muted); }
+  .tw-custom input { width: 72px; text-align: center; font-size: 18px; padding: 8px; }
+  .tw-custom button { width: 40px; height: 40px; padding: 0; margin: 0; border-radius: 50%; font-size: 20px; }
+  #timer-start { width: 100%; margin: 0; padding: 12px; }
+  #bar-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--gold); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .9s linear; opacity: 0; }
+  #bar-progress.on { opacity: 1; }
+  .ring { position: relative; display: grid; place-items: center; width: var(--rs, 120px); height: var(--rs, 120px); flex: none; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .ring .rt { stroke: rgba(255,255,255,.1); }
+  .ring .rf { stroke: var(--rc, var(--gold)); stroke-dasharray: 100; stroke-dashoffset: var(--off, 0); transition: stroke-dashoffset .9s linear, opacity .2s; }
+  .ring.mini { --rs: 38px; }
+  .ring.mini circle { stroke-width: 12; }
+  .rl { position: relative; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .alarm-card { max-width: 440px; width: 100%; text-align: center; padding: 30px 26px 24px; border-top-color: var(--rc, var(--gold)); }
+  .alarm-card .ring { margin: 0 auto 14px; --rs: 150px; }
+  .alarm-card[data-kind="done"] { --rc: var(--gold); }
+  .alarm-card[data-kind="break"], .alarm-card[data-kind="after"] { --rc: #2fb36d; }
+  .alarm-card[data-kind="done"] .ring { animation: ringPulse 1.8s ease-in-out 3; }
+  @keyframes ringPulse { 50% { filter: drop-shadow(0 0 14px var(--rc)); } }
+  .alarm-card h1 { margin: 0 0 6px; font-size: 38px; }
+  .alarm-card .sub { margin: 0; }
+  .alarm-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+  .alarm-chips:empty { display: none; }
+  .alarm-chips span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.04); font-size: 14px; }
+  .linkbtn { margin-top: 12px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: 14px; }
+  @media (max-width: 640px) { .vchip:nth-child(n+2) { display: none; } #viewer-title { flex-basis: 100px; } .tw-time { font-size: 20px; } }
+  @media (prefers-reduced-motion: reduce) { .ring .rf, #bar-progress { transition: none; } .alarm-card[data-kind="done"] .ring { animation: none; } }
   #stats-title { flex: 1; font-weight: 700; }
   #stats-body { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
   .stats-inner { max-width: 640px; margin: 0 auto; }
@@ -226,7 +277,7 @@
   .cols > div, #files-panel { background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
   #files-panel { position: sticky; top: 20px; align-self: start; }
   #files-title { margin-top: 0 !important; }
-  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } #files-panel { position: static; } }
+  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } #files-panel { position: static; } }
   @media (min-width: 1100px) { .tiles { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } .fshape { height: 84px; font-size: 34px; } }
 
   .modal { width: 100%; max-width: 680px; max-height: 86vh; overflow: auto; }
@@ -242,13 +293,13 @@
   .overlay > .card, .modal, .empty { position: relative; }
   .modal { padding-bottom: 84px; }
   /* Full-screen slanted accordion behind everything. It is the only part that reshuffles (once per page load). */
-  #backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #08090c; }
+  #backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #08090c; pointer-events: none; }
   #backdrop[hidden] { display: none; }
   #backdrop::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(14,15,19,.5), rgba(14,15,19,.7)); }
   #backdrop .slicer { animation: bdIn .9s ease both; }
   @keyframes bdIn { from { opacity: 0; } }
   .slicer { position: absolute; top: 0; bottom: 0; left: -12vh; right: -12vh; display: flex; gap: 6px; }
-  .slice { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transform: skewX(-10deg); background: #14151b; cursor: pointer;
+  .slice { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transform: skewX(-10deg); background: #14151b; cursor: default;
     filter: brightness(.6) saturate(.85); transition: flex-grow .55s cubic-bezier(.2,.8,.2,1), filter .4s; }
   .slice.on { flex-grow: 7; filter: none; }
   .sl-in { position: absolute; top: 0; bottom: 0; left: -10vh; right: -10vh; transform: skewX(10deg); overflow: hidden;
@@ -260,6 +311,7 @@
   .sl-in.emoji { background: var(--g); display: flex; align-items: center; justify-content: center; }
   .sl-in.emoji::before { display: none; }
   .sl-emoji { position: relative; font-size: min(26vw, 30vh); opacity: .55; }
+  .strip .slice { cursor: pointer; }
   .strip { position: relative; height: 230px; margin-top: 14px; border-radius: 12px; overflow: hidden; background: #08090c; border: 1px solid var(--line); }
   .strip .slicer { left: -26px; right: -26px; }
   .strip .sl-in { left: -24px; right: -24px; }
@@ -304,7 +356,7 @@
 </style>
 </head>
 <body>
-<div id="backdrop" aria-hidden="true"></div>
+<div id="backdrop" aria-hidden="true" hidden></div>
 
 <!-- Login / sign up -->
 <main id="auth" class="card hidden">
@@ -372,13 +424,37 @@
 <!-- File viewer -->
 <div id="viewer" class="viewer hidden">
   <div class="viewer-bar">
+    <span class="vheroes" id="viewer-heroes" aria-hidden="true"></span>
     <span id="viewer-title"></span>
-    <span class="clock" id="viewer-clock" title="Time studied in this file (counts only while this tab is visible)">0:00</span>
-    <span class="timerbox"><input id="timer-min" type="number" min="1" max="240" value="25" aria-label="Timer minutes"> min
-      <button class="ghost" id="timer-btn" type="button">Start timer</button>
-      <span class="clock" id="timer-left"></span></span>
+    <span class="vstat" title="Time studied in this file (counts only while this tab is visible)"><span class="vstat-l">Studied</span><span class="clock" id="viewer-clock">0:00</span></span>
+    <div class="tw" id="timer-widget">
+      <button class="ghost tw-pill" id="timer-open" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-pop"><span aria-hidden="true">&#9201;</span><span><span id="timer-pill-min">25</span> min timer</span></button>
+      <div class="tw-run hidden" id="timer-run">
+        <div class="ring mini" id="timer-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rt" cx="60" cy="60" r="52"/><circle class="rf" cx="60" cy="60" r="52" pathLength="100"/></svg></div>
+        <span class="tw-time" id="timer-left" role="timer" aria-label="Time left">25:00</span>
+        <button class="ghost tw-btn" id="timer-pause" type="button" aria-label="Pause timer">Pause</button>
+        <button class="ghost tw-btn" id="timer-stop" type="button" aria-label="Stop timer">Stop</button>
+      </div>
+      <div class="tw-pop hidden" id="timer-pop" role="dialog" aria-label="Set a focus timer">
+        <div class="tw-title">Focus timer</div>
+        <div class="tw-presets" id="timer-presets">
+          <button class="ghost" type="button" data-m="15" aria-pressed="false">15</button>
+          <button class="ghost" type="button" data-m="25" aria-pressed="false">25</button>
+          <button class="ghost" type="button" data-m="45" aria-pressed="false">45</button>
+          <button class="ghost" type="button" data-m="60" aria-pressed="false">60</button>
+        </div>
+        <div class="tw-custom">
+          <button class="ghost" id="timer-less" type="button" aria-label="5 minutes less">&minus;</button>
+          <input id="timer-min" type="number" min="1" max="240" value="25" aria-label="Timer minutes">
+          <span>min</span>
+          <button class="ghost" id="timer-more" type="button" aria-label="5 minutes more">+</button>
+        </div>
+        <button class="primary" id="timer-start" type="button">Start timer</button>
+      </div>
+    </div>
     <button class="ghost" id="viewer-download" type="button">Download</button>
     <button class="ghost" id="viewer-close" type="button">Close</button>
+    <div id="bar-progress" aria-hidden="true"></div>
   </div>
   <div class="viewer-main">
     <div id="viewer-body"></div>
@@ -394,11 +470,14 @@
 </div>
 
 <!-- Timer / break popup -->
-<div id="alarm" class="overlay hidden" role="alertdialog" aria-live="assertive">
-  <div class="card" style="max-width:420px;text-align:center">
+<div id="alarm" class="overlay hidden" role="alertdialog" aria-live="assertive" aria-labelledby="alarm-title" aria-describedby="alarm-msg">
+  <div class="card alarm-card" id="alarm-card" data-kind="done">
+    <div class="ring" id="alarm-ring" aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rt" cx="60" cy="60" r="52"/><circle class="rf" cx="60" cy="60" r="52" pathLength="100"/></svg><span class="rl" id="alarm-ring-label"></span></div>
     <h1 id="alarm-title"></h1>
     <p class="sub" id="alarm-msg"></p>
+    <div class="alarm-chips" id="alarm-chips"></div>
     <div id="alarm-actions"></div>
+    <button class="linkbtn hidden" id="alarm-silence" type="button">Silence the alarm</button>
   </div>
 </div>
 
@@ -981,7 +1060,7 @@
     loading.textContent = "Opening...";
     body.appendChild(loading);
     $("viewer").classList.remove("hidden");
-    heroApply();
+    renderViewerHeroes();
     startStudy(f);
     try {
       const v = await api({ action: "view-url", file_id: f.id });
@@ -1019,7 +1098,6 @@
     currentFile = null;
     $("viewer-body").textContent = "";
     $("viewer").classList.add("hidden");
-    heroApply();
   }
 
   async function downloadCurrent() {
@@ -1075,8 +1153,9 @@
   let loopId = null;
   let ringId = null;
   let breakEnd = 0;
+  let breakTotal = 0;
   let audioCtx = null;
-  const timer = { end: 0, mins: parseInt(localStorage.getItem("study_timer_min"), 10) || 25 };
+  const timer = { end: 0, total: 0, left: 0, paused: false, mins: parseInt(localStorage.getItem("study_timer_min"), 10) || 25 };
   $("timer-min").value = timer.mins;
 
   // Sends studied seconds to the database (the server caps them by real elapsed time)
@@ -1116,8 +1195,10 @@
     timer.end = 0;
     breakEnd = 0;
     phase = "study";
-    $("timer-left").textContent = "";
-    setTimerUi(false);
+    timer.paused = false;
+    timer.left = 0;
+    closeTimerPop();
+    setTimerUi();
     document.title = "Study Space";
   }
 
@@ -1128,7 +1209,7 @@
       if (timer.end) {
         const left = Math.ceil((timer.end - now) / 1000);
         if (left <= 0) { timerDone(); return; }
-        $("timer-left").textContent = fmtClock(left);
+        renderTimer(left);
       }
       if (document.visibilityState === "visible") {
         studySecs++;
@@ -1139,7 +1220,8 @@
     } else if (phase === "break") {
       const left = Math.ceil((breakEnd - now) / 1000);
       if (left <= 0) { breakDone(); return; }
-      $("alarm-msg").textContent = "Back in " + fmtClock(left) + ". Stand up, stretch, drink some water.";
+      updatePrompt(left / breakTotal, fmtClock(left));
+      document.title = fmtClock(left) + " break - Study Space";
     }
   }
 
@@ -1178,54 +1260,111 @@
     ringId = null;
   }
 
-  // ----- popup used for "time's up", break and "break over" -----
-  function showPrompt(title, msg, actions) {
-    $("alarm-title").textContent = title;
-    $("alarm-msg").textContent = msg;
+  // ----- ring + popup used for "time's up", break and "break over" -----
+  function ringSet(ring, frac) { ring.style.setProperty("--off", String(Math.round((1 - Math.max(0, Math.min(1, frac))) * 1000) / 10)); }
+  function updatePrompt(frac, label) { ringSet($("alarm-ring"), frac); $("alarm-ring-label").textContent = label; }
+  function showPrompt(o) {
+    const card = $("alarm-card");
+    card.dataset.kind = o.kind;
+    updatePrompt(o.frac, o.label);
+    $("alarm-title").textContent = o.title;
+    $("alarm-msg").textContent = o.msg;
+    const chips = $("alarm-chips");
+    chips.textContent = "";
+    (o.chips || []).forEach((t) => chips.appendChild(el("span", "", t)));
     const box = $("alarm-actions");
     box.textContent = "";
-    actions.forEach((a) => {
-      const b = document.createElement("button");
+    let first = null;
+    o.actions.forEach((a) => {
+      const b = el("button", a.primary ? "primary" : "ghost", a.label);
       b.type = "button";
-      b.className = a.primary ? "primary" : "ghost";
-      b.textContent = a.label;
       b.addEventListener("click", a.fn);
       box.appendChild(b);
+      if (a.primary) first = b;
     });
+    $("alarm-silence").classList.toggle("hidden", !(o.kind === "done" && ringId));
     $("alarm").classList.remove("hidden");
-    const ac = $("alarm").firstElementChild;
-    clearPeeks(ac);
-    peek(ac, { slot: "timer-popup", size: 100, corners: ["tr", "tl"], out: 0.55 });
+    clearPeeks(card);
+    peek(card, { slot: "timer-popup", size: 100, corners: ["tr", "tl"], out: 0.55 });
+    if (first) first.focus();
   }
   function hidePrompt() { $("alarm").classList.add("hidden"); }
 
-  function setTimerUi(running) {
-    $("timer-btn").textContent = running ? "Stop timer" : "Start timer";
-    $("timer-min").disabled = running;
+  // ----- the timer in the top line of an open file -----
+  const clampMin = (v) => Math.min(240, Math.max(1, parseInt(v, 10) || 25));
+  function openTimerPop() { syncPresets(); $("timer-pop").classList.remove("hidden"); $("timer-open").setAttribute("aria-expanded", "true"); }
+  function closeTimerPop() { $("timer-pop").classList.add("hidden"); $("timer-open").setAttribute("aria-expanded", "false"); }
+  function syncPresets() {
+    const m = parseInt($("timer-min").value, 10);
+    document.querySelectorAll("#timer-presets button").forEach((b) => b.setAttribute("aria-pressed", String(parseInt(b.dataset.m, 10) === m)));
+  }
+  function setTimerUi() { // idle: one small button. running or paused: ring, time, Pause and Stop
+    const on = !!timer.end || timer.paused;
+    $("timer-run").classList.toggle("hidden", !on);
+    $("timer-open").classList.toggle("hidden", on);
+    $("timer-run").classList.toggle("paused", timer.paused);
+    $("timer-pause").textContent = timer.paused ? "Resume" : "Pause";
+    $("timer-pause").setAttribute("aria-label", timer.paused ? "Resume timer" : "Pause timer");
+    $("bar-progress").classList.toggle("on", on);
+    if (on) closeTimerPop();
+  }
+  function renderTimer(left) {
+    const f = timer.total ? left / timer.total : 0;
+    $("timer-left").textContent = fmtClock(left);
+    ringSet($("timer-ring"), f);
+    $("bar-progress").style.setProperty("--p", String(f));
+    if (phase === "study") document.title = fmtClock(left) + " - Study Space";
   }
 
   function startRound(minutes) {
     hidePrompt();
     stopRinging();
     phase = "study";
+    timer.total = minutes * 60;
     timer.end = Date.now() + minutes * 60000;
-    $("timer-left").textContent = fmtClock(minutes * 60);
-    setTimerUi(true);
+    timer.paused = false;
+    setTimerUi();
+    renderTimer(timer.total);
+  }
+  function timerPause() {
+    if (timer.end) {
+      timer.left = Math.max(1, Math.ceil((timer.end - Date.now()) / 1000));
+      timer.end = 0;
+      timer.paused = true;
+      setTimerUi();
+      document.title = "Paused - Study Space";
+    } else if (timer.paused) {
+      timer.end = Date.now() + timer.left * 1000;
+      timer.paused = false;
+      setTimerUi();
+      renderTimer(timer.left);
+    }
+  }
+  function timerStop() {
+    timer.end = 0;
+    timer.paused = false;
+    timer.left = 0;
+    setTimerUi();
     document.title = "Study Space";
   }
 
   function timerDone() {
     timer.end = 0;
-    $("timer-left").textContent = "";
-    setTimerUi(false);
+    timer.paused = false;
+    setTimerUi();
     phase = "alarm";
     flushSession(false);
-    showPrompt("Time's up!", "Your " + timer.mins + " minutes are over. Time to stop and rest.", [
-      { label: "Take a 5 minute break", primary: true, fn: () => startBreak(5) },
-      { label: "5 more minutes", fn: () => startRound(5) },
-      { label: "Close this file", fn: closeViewer }
-    ]);
+    const mins = Math.round(timer.total / 60);
     startRinging();
+    showPrompt({
+      kind: "done", frac: 1, label: "Done", title: "Time's up!",
+      msg: "You focused for " + mins + " minute" + (mins === 1 ? "" : "s") + " on " + $("viewer-title").textContent + ". Time to rest your eyes and your brain.",
+      actions: [
+        { label: "Take a 5 minute break", primary: true, fn: () => startBreak(5) },
+        { label: "5 more minutes", fn: () => startRound(5) },
+        { label: "Close this file", fn: closeViewer }
+      ]
+    });
     document.title = "Time to rest! - Study Space";
     if (document.hidden && window.Notification && Notification.permission === "granted") {
       try { new Notification("Time's up!", { body: "Stop and take a break." }); } catch (e) {}
@@ -1235,10 +1374,14 @@
   function startBreak(minutes) {
     stopRinging();
     phase = "break";
+    breakTotal = minutes * 60;
     breakEnd = Date.now() + minutes * 60000;
-    showPrompt("Break time", "Back in " + fmtClock(minutes * 60) + ". Stand up, stretch, drink some water.", [
-      { label: "End break early", fn: breakDone }
-    ]);
+    showPrompt({
+      kind: "break", frac: 1, label: fmtClock(breakTotal), title: "Break time",
+      msg: "Step away from the screen. Your next round is waiting.",
+      chips: ["Stand up", "Stretch", "Drink water", "Look far away"],
+      actions: [{ label: "End break early", fn: breakDone }]
+    });
     document.title = "Break - Study Space";
   }
 
@@ -1246,27 +1389,41 @@
     phase = "after";
     beep();
     document.title = "Study Space";
-    showPrompt("Break over", "Ready for another round?", [
-      { label: "Start another " + timer.mins + " minute round", primary: true, fn: () => startRound(timer.mins) },
-      { label: "Close this file", fn: closeViewer }
-    ]);
+    showPrompt({
+      kind: "after", frac: 1, label: "Ready", title: "Break over", msg: "Ready for another round?",
+      actions: [
+        { label: "Start another " + timer.mins + " minute round", primary: true, fn: () => startRound(timer.mins) },
+        { label: "Close this file", fn: closeViewer }
+      ]
+    });
   }
 
-  $("timer-btn").addEventListener("click", () => {
-    if (timer.end) {
-      timer.end = 0;
-      $("timer-left").textContent = "";
-      setTimerUi(false);
-      return;
-    }
-    const m = Math.min(240, Math.max(1, parseInt($("timer-min").value, 10) || 25));
+  $("timer-min").value = timer.mins;
+  $("timer-pill-min").textContent = timer.mins;
+  $("timer-open").addEventListener("click", () => { if ($("timer-pop").classList.contains("hidden")) openTimerPop(); else closeTimerPop(); });
+  document.addEventListener("click", (e) => {
+    if (!$("timer-pop").classList.contains("hidden") && !e.target.closest("#timer-pop, #timer-open")) closeTimerPop();
+  });
+  window.addEventListener("blur", closeTimerPop); // clicks inside the PDF don't reach this page, but they do take focus away from it
+  document.querySelectorAll("#timer-presets button").forEach((b) => b.addEventListener("click", () => { $("timer-min").value = b.dataset.m; syncPresets(); }));
+  $("timer-less").addEventListener("click", () => { $("timer-min").value = clampMin((parseInt($("timer-min").value, 10) || 25) - 5); syncPresets(); });
+  $("timer-more").addEventListener("click", () => { $("timer-min").value = clampMin((parseInt($("timer-min").value, 10) || 25) + 5); syncPresets(); });
+  $("timer-min").addEventListener("input", syncPresets);
+  function timerStart() {
+    const m = clampMin($("timer-min").value);
     $("timer-min").value = m;
     timer.mins = m;
     localStorage.setItem("study_timer_min", String(m));
+    $("timer-pill-min").textContent = m;
     ensureAudio();
     if (window.Notification && Notification.permission === "default") Notification.requestPermission();
     startRound(m);
-  });
+  }
+  $("timer-start").addEventListener("click", timerStart);
+  $("timer-min").addEventListener("keydown", (e) => { if (e.key === "Enter") timerStart(); });
+  $("timer-pause").addEventListener("click", timerPause);
+  $("timer-stop").addEventListener("click", timerStop);
+  $("alarm-silence").addEventListener("click", () => { stopRinging(); $("alarm-silence").classList.add("hidden"); });
 
   // Save studied seconds when the tab is hidden or closed
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSession(true); });
@@ -1348,7 +1505,9 @@
   $("viewer-close").addEventListener("click", closeViewer);
   $("viewer-download").addEventListener("click", downloadCurrent);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("viewer").classList.contains("hidden")) closeViewer();
+    if (e.key === "Escape" && !$("viewer").classList.contains("hidden")) {
+      if (!$("timer-pop").classList.contains("hidden")) closeTimerPop(); else closeViewer();
+    }
   });
 
   let newColor = localStorage.getItem("study_new_color") || PALETTE[0];
@@ -1530,19 +1689,21 @@
     card.appendChild(settingRow("Comic style", "Bold outlines and offset shadows instead of the cleaner look.",
       () => document.body.classList.contains("comic"),
       (v) => { document.body.classList.toggle("comic", v); localStorage.setItem("study_comic", v ? "on" : "off"); }));
-    const hon = flag("study_heroes", "off");
-    card.appendChild(settingRow("Heroes", "Your pictures sit in fixed spots on folders and popups. They never move. Open files stay clean.",
-      hon.get, (v) => { hon.set(v); heroApply(); heroRedraw(); }));
-    const bg = flag("study_bg", "off");
-    card.appendChild(settingRow("Background slider", "Your pictures as a full-screen slanted slider behind the page.",
-      bg.get, (v) => { bg.set(v); buildBackdrop("keep"); }));
-    card.appendChild(settingRow("Keep background order", "Off: the slices reshuffle when you open or refresh the page. On: they stay exactly as they are.",
-      bgLocked, (v) => localStorage.setItem("study_bg_lock", v ? "on" : "off")));
-    card.appendChild(heroAmountRow());
-    card.appendChild(heroManageRow());
-    const mus = flag("study_music", "off");
-    card.appendChild(settingRow("Music player", "The Spotify player in the bottom corner. Turning it off stops the music.",
-      mus.get, (v) => { mus.set(v); musicRender(); }));
+    if (token()) { // heroes, background and music belong to your account, so the login screen shows none of them
+      const hon = flag("study_heroes", "off");
+      card.appendChild(settingRow("Heroes", "Your pictures sit in fixed spots on folders and popups. They never move. Open files stay clean.",
+        hon.get, (v) => { hon.set(v); heroApply(); heroRedraw(); }));
+      const bg = flag("study_bg", "off");
+      card.appendChild(settingRow("Background slider", "Your pictures as a full-screen slanted slider behind the page.",
+        bg.get, (v) => { bg.set(v); buildBackdrop("keep"); }));
+      card.appendChild(settingRow("Keep background order", "Off: the slices reshuffle when you open or refresh the page. On: they stay exactly as they are.",
+        bgLocked, (v) => localStorage.setItem("study_bg_lock", v ? "on" : "off")));
+      card.appendChild(heroAmountRow());
+      card.appendChild(heroManageRow());
+      const mus = flag("study_music", "off");
+      card.appendChild(settingRow("Music player", "The Spotify player in the bottom corner. Turning it off stops the music.",
+        mus.get, (v) => { mus.set(v); musicRender(); }));
+    }
     ov.appendChild(card);
     ov.addEventListener("click", (e) => { if (e.target === ov) closeSettings(); });
     document.body.appendChild(ov);
@@ -1574,7 +1735,7 @@
   const HERO_MAX = 5 * 1024 * 1024;
   const AMOUNTS = ["few", "normal", "lots"];
   const SLICES = { few: 3, normal: 5, lots: 7 };
-  const heroOn = () => localStorage.getItem("study_heroes") !== "off";
+  const heroOn = () => !!token() && localStorage.getItem("study_heroes") !== "off"; // never on the login screen
   const heroAmount = () => (AMOUNTS.indexOf(localStorage.getItem("study_heroes_amount")) >= 0 ? localStorage.getItem("study_heroes_amount") : "normal");
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -1617,7 +1778,27 @@
     }).catch((err) => { heroLoadError = err.message || "Couldn't load your pictures."; if (!$("backdrop").firstChild) buildBackdrop(); });
   }
 
+  // Up to three different heroes, always the same ones in the same order (stable per hero list)
+  function heroesPick(slot, n) {
+    return heroes.slice().sort((x, y) => hash(slot + "|" + x.id) - hash(slot + "|" + y.id)).slice(0, n);
+  }
+  function renderViewerHeroes() { // small slanted head-and-shoulders crops in the top line of an open file
+    const box = $("viewer-heroes");
+    box.textContent = "";
+    if (!heroOn() || !heroes.length) return;
+    heroesPick("viewer-bar", 3).forEach((h) => {
+      const chip = el("span", "vchip");
+      const img = document.createElement("img");
+      img.alt = "";
+      img.draggable = false;
+      img.addEventListener("error", staleHeroes);
+      img.src = h.url;
+      chip.appendChild(img);
+      box.appendChild(chip);
+    });
+  }
   function heroRedraw() { // re-draw the spots that carry a hero (tiles, empty screens)
+    renderViewerHeroes();
     if (foldersLoaded && !$("space").classList.contains("hidden")) {
       renderFolders();
       renderFilesPanel();
@@ -1705,6 +1886,7 @@
     };
     items.forEach((x, i) => {
       root.appendChild(x.s);
+      if (o.static) return; // the page background is only for looking at, it never reacts to the mouse
       x.s.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") set(i); });
       x.s.addEventListener("click", () => set(i));
     });
@@ -1747,7 +1929,7 @@
     if (heroes.length) { localStorage.setItem("study_bg_order", JSON.stringify(list.map((h) => h.id))); localStorage.setItem("study_bg_start", String(start)); }
     const sl = el("div", "slicer");
     box.appendChild(sl);
-    slicer(sl, list, { start });
+    slicer(sl, list, { start, static: true });
   }
   function refreshBackdropUrls() { // picture links expire after 6 hours; swap in the new ones without touching the layout
     heroes.forEach((c) => {
@@ -2013,7 +2195,6 @@
   $("music-cancel").addEventListener("click", () => { musicEditing = false; musicError(""); $("music-input").value = ""; musicRender(); });
   $("music-remove").addEventListener("click", musicRemove);
 
-  if (!token()) buildBackdrop(); // signed-out: emoji slices right away. Signed-in: wait for your pictures so the layout is picked once.
   setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
 
   boot();
