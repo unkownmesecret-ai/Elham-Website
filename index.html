@@ -353,6 +353,21 @@
   .hbar + .status { margin-top: 8px; min-height: 0; } .hbar ~ .error { min-height: 0; margin-top: 4px; }
   .hbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
   .hbar .small { margin: 0; }
+  /* ===== Right-click menus ===== */
+  .ctxmenu { position: fixed; z-index: 60; min-width: 200px; max-width: calc(100vw - 12px); padding: 6px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red);
+    border-radius: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.6); outline: none; animation: ctxIn .12s ease-out both; }
+  .ctxitem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 6px; cursor: pointer; text-align: left; }
+  .ctxitem:hover, .ctxitem:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+  .ctxitem.danger { color: #ff7b7b; }
+  .ctxitem.danger:hover, .ctxitem.danger:focus-visible { background: rgba(226,54,54,.18); }
+  .ctxico { width: 20px; flex: none; text-align: center; }
+  .ctxsep { height: 1px; margin: 5px 4px; background: var(--line); }
+  .ctxhead { padding: 4px 10px 6px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); }
+  @keyframes ctxIn { from { opacity: 0; transform: scale(.96); } }
+  .tile.ctx .fshape { outline: 2px solid var(--gold); outline-offset: 3px; }
+  #files li.ctx { background: rgba(240,180,41,.12); }
+  .tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  #files li { -webkit-touch-callout: none; }
 </style>
 </head>
 <body>
@@ -650,6 +665,7 @@
   function folderTile(f) {
     const kids = folders.filter((x) => x.parent_id === f.id).length;
     const t = el("div", "tile");
+    t.__folder = f;
     t.style.setProperty("--fc", f.color || PALETTE[0]);
     t.tabIndex = 0;
     t.setAttribute("role", "button");
@@ -957,6 +973,7 @@
   function fileRow(f) {
     const c = fileCat(f);
     const li = document.createElement("li");
+    li.__file = f;
     const pin = el("button", "pin" + (f.pinned ? " on" : ""), f.pinned ? "\u2605" : "\u2606");
     pin.type = "button";
     pin.title = f.pinned ? "Unpin" : "Pin to top";
@@ -1100,13 +1117,12 @@
     $("viewer").classList.add("hidden");
   }
 
-  async function downloadCurrent() {
-    if (!currentFile) return;
+  async function downloadFile(f) {
     try {
-      const v = await api({ action: "view-url", file_id: currentFile.id, download: true });
+      const v = await api({ action: "view-url", file_id: f.id, download: true });
       const a = document.createElement("a");
       a.href = v.url;
-      a.download = currentFile.name;
+      a.download = f.name;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1114,6 +1130,7 @@
       fileError(err.message);
     }
   }
+  function downloadCurrent() { if (currentFile) downloadFile(currentFile); }
 
   async function renameFile(f) {
     const name = (prompt("Rename file:", f.name) || "").trim();
@@ -2196,6 +2213,177 @@
   $("music-remove").addEventListener("click", musicRemove);
 
   setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
+
+  // ---------- Right-click menus: folders, files and empty space (long-press on touch screens) ----------
+  let ctxMenu = null;
+  let ctxMarked = null;
+  function closeCtx() {
+    if (ctxMenu) ctxMenu.remove();
+    ctxMenu = null;
+    if (ctxMarked) ctxMarked.classList.remove("ctx");
+    ctxMarked = null;
+  }
+  function openCtx(x, y, title, items, marked, viaKeyboard) {
+    closeCtx();
+    const m = el("div", "ctxmenu");
+    m.setAttribute("role", "menu");
+    m.tabIndex = -1;
+    if (title) m.appendChild(el("div", "ctxhead", title));
+    items.forEach((it) => {
+      if (it === "-") { m.appendChild(el("div", "ctxsep")); return; }
+      const b = el("button", "ctxitem" + (it.danger ? " danger" : ""));
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.appendChild(el("span", "ctxico", it.icon || ""));
+      b.appendChild(el("span", "", it.label));
+      b.addEventListener("click", () => { closeCtx(); it.run(); });
+      m.appendChild(b);
+    });
+    m.addEventListener("keydown", (e) => {
+      const btns = Array.from(m.querySelectorAll(".ctxitem"));
+      const i = btns.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); btns[(i <= 0 ? btns.length : i) - 1].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); btns[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); btns[btns.length - 1].focus(); }
+      else if (e.key === "Tab") { e.preventDefault(); closeCtx(); }
+    });
+    document.body.appendChild(m);
+    ctxMenu = m;
+    if (marked) { ctxMarked = marked; marked.classList.add("ctx"); }
+    m.style.left = Math.max(6, Math.min(x, window.innerWidth - m.offsetWidth - 6)) + "px";
+    m.style.top = Math.max(6, Math.min(y, window.innerHeight - m.offsetHeight - 6)) + "px";
+    const first = m.querySelector(".ctxitem");
+    if (viaKeyboard && first) first.focus({ preventScroll: true }); else m.focus({ preventScroll: true });
+  }
+
+  // Popup to create a folder (name + color). parentId null means the top level.
+  function newFolderDialog(parentId) {
+    let color = newColor;
+    const parent = parentId ? folders.find((x) => x.id === parentId) : null;
+    const ov = el("div", "overlay");
+    const card = el("div", "card");
+    card.style.width = "100%";
+    card.style.maxWidth = "440px";
+    card.appendChild(el("h1", "", parent ? "New folder in " + parent.name : "New folder"));
+    const name = document.createElement("input");
+    name.maxLength = 60;
+    name.placeholder = "Folder name, e.g. CS101";
+    card.appendChild(el("label", "", "Name"));
+    card.appendChild(name);
+    card.appendChild(el("label", "", "Color"));
+    card.appendChild(choiceRow("color", color, (v) => { color = v; }));
+    const err = el("div", "error");
+    card.appendChild(err);
+    const create = el("button", "primary", "Create folder");
+    create.type = "button";
+    const cancel = el("button", "ghost", "Cancel");
+    cancel.type = "button";
+    cancel.style.cssText = "width:100%;margin-top:10px;padding:11px";
+    cancel.addEventListener("click", () => ov.remove());
+    const go = async () => {
+      const nm = name.value.trim();
+      if (!nm) { err.textContent = "Type a name first."; name.focus(); return; }
+      create.disabled = true;
+      try {
+        await rpc("create_folder", { p_token: token(), p_name: nm, p_parent_id: parentId || null, p_color: color, p_icon: null });
+        if (parentId) openIds.add(parentId);
+        ov.remove();
+        await loadFolders();
+      } catch (e) {
+        err.textContent = e.message;
+        create.disabled = false;
+      }
+    };
+    create.addEventListener("click", go);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target === name) go();
+      if (e.key === "Escape") ov.remove();
+    });
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    card.append(create, cancel);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    name.focus();
+  }
+
+  function folderMenuItems(f) {
+    const kids = folders.filter((x) => x.parent_id === f.id).length;
+    return [
+      { icon: "\uD83D\uDCC2", label: "Open", run: () => openFolder(f.id) },
+      { icon: "\u270F\uFE0F", label: "Edit (name, color, icon)", run: () => editFolder(f) },
+      { icon: "\u2795", label: "New subfolder", run: () => newFolderDialog(f.id) },
+      "-",
+      { icon: "\uD83D\uDDD1\uFE0F", label: "Delete folder", danger: true, run: () => deleteFolder(f, kids) }
+    ];
+  }
+  function fileMenuItems(f) {
+    return [
+      { icon: "\uD83D\uDCC4", label: "Open", run: () => openFile(f) },
+      { icon: "\u270F\uFE0F", label: "Rename", run: () => renameFile(f) },
+      { icon: f.pinned ? "\u2606" : "\u2605", label: f.pinned ? "Unpin" : "Pin to top", run: () => togglePin(f) },
+      { icon: "\u2B07\uFE0F", label: "Download", run: () => downloadFile(f) },
+      "-",
+      { icon: "\uD83D\uDDD1\uFE0F", label: "Delete file", danger: true, run: () => deleteFile(f) }
+    ];
+  }
+  function spaceMenuItems(inFilesPanel) {
+    const here = folders.find((x) => x.id === selectedId);
+    const items = [{ icon: "\uD83D\uDCC1", label: here ? "New folder here" : "New folder", run: () => newFolderDialog(selectedId) }];
+    if (inFilesPanel && here) items.push({ icon: "\u2B06\uFE0F", label: "Upload files", run: () => $("file-input").click() });
+    if (here) items.push({ icon: "\u2B05\uFE0F", label: "Up one level", run: () => openFolder(here.parent_id || null) });
+    items.push("-", { icon: "\uD83D\uDD04", label: "Refresh", run: () => loadFolders() });
+    return items;
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const space = t.closest("#space");
+    if (!space || space.classList.contains("hidden")) return;       // popups, viewer and login keep the normal menu
+    if (t.closest("input, textarea, select")) return;               // keep copy / paste in text boxes
+    const tile = t.closest(".tile");
+    const row = t.closest("#files li");
+    let title = "", items, marked = null;
+    if (tile && tile.__folder) {
+      title = tile.__folder.name; items = folderMenuItems(tile.__folder); marked = tile;
+    } else if (row && row.__file) {
+      title = row.__file.name; items = fileMenuItems(row.__file); marked = row;
+    } else if (t.closest("button, a, label")) {
+      return;                                                       // other buttons keep the normal menu
+    } else {
+      items = spaceMenuItems(!!t.closest("#files-panel"));
+    }
+    e.preventDefault();
+    let x = e.clientX, y = e.clientY, viaKeyboard = false;
+    if (!x && !y) { const r = (marked || t).getBoundingClientRect(); x = r.left + 16; y = r.bottom - 6; viaKeyboard = true; } // Menu key / Shift+F10
+    openCtx(x, y, title, items, marked, viaKeyboard);
+  });
+
+  // Long-press opens the same menus on phones and tablets
+  let lpTimer = null, lpX = 0, lpY = 0, lpSuppress = 0;
+  const lpClear = () => { clearTimeout(lpTimer); lpTimer = null; };
+  document.addEventListener("pointerdown", (e) => {
+    if (ctxMenu && !ctxMenu.contains(e.target)) closeCtx();
+    if (e.pointerType !== "touch" || !e.target.closest || !e.target.closest("#space")) return;
+    lpClear();
+    lpX = e.clientX; lpY = e.clientY;
+    const target = e.target;
+    lpTimer = setTimeout(() => {
+      lpTimer = null;
+      lpSuppress = Date.now() + 800; // swallow the tap that ends the long-press
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: lpX, clientY: lpY, button: 2 }));
+    }, 550);
+  }, true);
+  document.addEventListener("pointermove", (e) => { if (lpTimer && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) lpClear(); }, true);
+  document.addEventListener("pointerup", lpClear, true);
+  document.addEventListener("pointercancel", lpClear, true);
+  document.addEventListener("click", (e) => { if (Date.now() < lpSuppress) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCtx(); });
+  window.addEventListener("blur", closeCtx);
+  window.addEventListener("resize", closeCtx);
+  window.addEventListener("scroll", closeCtx, true);
 
   boot();
 </script>
