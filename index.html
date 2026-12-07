@@ -368,6 +368,13 @@
   #files li.ctx { background: rgba(240,180,41,.12); }
   .tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   #files li { -webkit-touch-callout: none; }
+  /* ===== Folder picture chooser ===== */
+  .hpicks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .hpick { flex: none; width: 52px; height: 60px; padding: 0; overflow: hidden; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .hpick:hover { border-color: var(--red); }
+  .hpick.on { outline: 3px solid var(--gold); outline-offset: 1px; }
+  .hpick.txt { width: auto; padding: 0 12px; height: 40px; }
+  .hpick img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 </style>
 </head>
 <body>
@@ -736,6 +743,8 @@
     const card = el("div", "card");
     card.style.width = "100%";
     card.style.maxWidth = "440px";
+    card.style.maxHeight = "92vh";
+    card.style.overflow = "auto";
     card.appendChild(el("h1", "", "Edit folder"));
     const name = document.createElement("input");
     name.value = f.name;
@@ -746,6 +755,9 @@
     card.appendChild(choiceRow("color", color, (v) => { color = v; }));
     card.appendChild(el("label", "", "Icon"));
     card.appendChild(choiceRow("icon", icon, (v) => { icon = v; }));
+    let heroPick = folderHeroSetting(f.id);
+    card.appendChild(el("label", "", "Picture"));
+    card.appendChild(heroChoiceRow(heroPick, (v) => { heroPick = v; }));
     const err = el("div", "error");
     card.appendChild(err);
     const save = el("button", "primary", "Save");
@@ -760,6 +772,7 @@
         const nm = name.value.trim();
         if (nm && nm !== f.name) await rpc("rename_folder", { p_token: token(), p_id: f.id, p_name: nm });
         await rpc("set_folder_style", { p_token: token(), p_id: f.id, p_color: color, p_icon: icon });
+        setFolderHero(f.id, heroPick);
         ov.remove();
         await loadFolders();
       } catch (e) {
@@ -1862,7 +1875,10 @@
   }
   function tileSticker(shape, id) { // your own pictures only; the folder already has its emoji icon
     if (!heroes.length || !heroOn()) return;
-    peek(shape, { slot: "tile:" + id, corners: ["br", "bl", "tr"], size: 52, out: 0.3 });
+    const want = folderHeroSetting(id);
+    if (want === "none") return;
+    const chosen = want === "auto" ? null : heroes.find((h) => h.id === want) || null; // a deleted picture falls back to auto
+    peek(shape, { slot: "tile:" + id, corners: ["br", "bl", "tr"], size: 52, out: 0.3, hero: chosen || undefined });
   }
 
   // ----- Slanted accordion slider (used for the full-screen background and for the picker in the Heroes popup) -----
@@ -2214,6 +2230,63 @@
 
   setInterval(() => { if (token() && !document.hidden) loadHeroes(); }, 5 * 3600 * 1000);
 
+  // ---------- Pick which picture shows on a folder (saved in this browser) ----------
+  function folderHeroMap() { return readJSON("study_folder_heroes", {}) || {}; }
+  function folderHeroSetting(id) { return folderHeroMap()[id] || "auto"; } // "auto" | "none" | a picture id
+  function setFolderHero(id, v) {
+    const m = folderHeroMap();
+    if (!v || v === "auto") delete m[id]; else m[id] = v;
+    try { localStorage.setItem("study_folder_heroes", JSON.stringify(m)); } catch (e) {}
+  }
+  function heroChoiceRow(initial, onPick) {
+    const row = el("div", "hpicks");
+    if (!heroes.length) {
+      row.appendChild(el("div", "sub", "No pictures yet. Add some with the Heroes button, then pick one here."));
+      return row;
+    }
+    let cur = initial;
+    const paint = () => Array.from(row.children).forEach((b) => b.classList.toggle("on", b.dataset.v === cur));
+    const add = (v, node, label) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "hpick" + (node ? "" : " txt");
+      b.dataset.v = v;
+      b.title = label;
+      if (node) b.appendChild(node); else b.textContent = label;
+      b.addEventListener("click", () => { cur = v; paint(); onPick(v); });
+      row.appendChild(b);
+    };
+    add("auto", null, "Auto");
+    add("none", null, "None");
+    heroes.forEach((h) => {
+      const img = document.createElement("img");
+      img.src = h.url;
+      img.alt = h.name || "";
+      img.draggable = false;
+      add(h.id, img, h.name || "Picture");
+    });
+    paint();
+    return row;
+  }
+  function folderPictureDialog(f) {
+    const ov = el("div", "overlay");
+    const card = el("div", "card");
+    card.style.cssText = "width:100%;max-width:440px;max-height:92vh;overflow:auto";
+    card.appendChild(el("h1", "", "Picture for " + f.name));
+    card.appendChild(el("p", "sub", "Choose what shows on this folder. Auto picks one for you."));
+    card.appendChild(heroChoiceRow(folderHeroSetting(f.id), (v) => { setFolderHero(f.id, v); renderFolders(); }));
+    const done = el("button", "primary", "Done");
+    done.type = "button";
+    done.style.marginTop = "18px";
+    done.addEventListener("click", () => ov.remove());
+    card.appendChild(done);
+    card.addEventListener("keydown", (e) => { if (e.key === "Escape") ov.remove(); });
+    ov.addEventListener("click", (e) => { if (e.target === ov) ov.remove(); });
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    done.focus();
+  }
+
   // ---------- Right-click menus: folders, files and empty space (long-press on touch screens) ----------
   let ctxMenu = null;
   let ctxMarked = null;
@@ -2265,6 +2338,8 @@
     const card = el("div", "card");
     card.style.width = "100%";
     card.style.maxWidth = "440px";
+    card.style.maxHeight = "92vh";
+    card.style.overflow = "auto";
     card.appendChild(el("h1", "", parent ? "New folder in " + parent.name : "New folder"));
     const name = document.createElement("input");
     name.maxLength = 60;
@@ -2312,6 +2387,7 @@
     return [
       { icon: "\uD83D\uDCC2", label: "Open", run: () => openFolder(f.id) },
       { icon: "\u270F\uFE0F", label: "Edit (name, color, icon)", run: () => editFolder(f) },
+      { icon: "\uD83D\uDDBC\uFE0F", label: "Change picture", run: () => folderPictureDialog(f) },
       { icon: "\u2795", label: "New subfolder", run: () => newFolderDialog(f.id) },
       "-",
       { icon: "\uD83D\uDDD1\uFE0F", label: "Delete folder", danger: true, run: () => deleteFolder(f, kids) }
