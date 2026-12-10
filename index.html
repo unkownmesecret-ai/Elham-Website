@@ -527,6 +527,21 @@
   </div>
 </aside>
 
+<!-- Recovery PIN setup -->
+<div id="pin-setup" class="overlay hidden" style="z-index:70" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+  <div class="card">
+    <h1 id="pin-title">Set a recovery PIN</h1>
+    <p class="sub">Pick 6 to 10 digits. If you forget your password, your username and this PIN let you reset it. Don't reuse your password.</p>
+    <label for="pin-new">New PIN</label>
+    <input id="pin-new" type="password" inputmode="numeric" autocomplete="off" maxlength="10">
+    <label for="pin-confirm">Repeat PIN</label>
+    <input id="pin-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="10">
+    <button class="primary" id="pin-save" type="button">Save PIN</button>
+    <div class="error" id="pin-err" role="alert"></div>
+    <button class="ghost" id="pin-skip" type="button" style="width:100%">Not now</button>
+  </div>
+</div>
+
 <script>
   const SB_URL = "https://wqljcztreeapiddakcan.supabase.co";
   const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxbGpjenRyZWVhcGlkZGFrY2FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjI3NjQsImV4cCI6MjExMjEzODc2NH0.c8MoTbIOUZrUtoqizIkkPcgM2hL1cKHAeudFd1MUV0g";
@@ -595,6 +610,7 @@
       localStorage.setItem(TOKEN_KEY, data.token);
       $("password").value = "";
       showSpace(data.username);
+      if (data.has_pin !== true) openPinSetup();
     } catch (err) {
       $("error").textContent = err.message;
     } finally {
@@ -611,12 +627,37 @@
     showAuth();
   }
 
+  // ---------- Recovery PIN ----------
+  function openPinSetup() {
+    $("pin-new").value = "";
+    $("pin-confirm").value = "";
+    $("pin-err").textContent = "";
+    $("pin-setup").classList.remove("hidden");
+    $("pin-new").focus();
+  }
+
+  async function savePin() {
+    const pin = $("pin-new").value.trim();
+    $("pin-err").textContent = "";
+    if (!/^\d{6,10}$/.test(pin)) { $("pin-err").textContent = "Use 6 to 10 digits."; return; }
+    if (pin !== $("pin-confirm").value.trim()) { $("pin-err").textContent = "The two PINs don't match."; return; }
+    $("pin-save").disabled = true;
+    try {
+      await rpc("set_pin", { p_token: localStorage.getItem(TOKEN_KEY), p_pin: pin, p_password: null });
+      $("pin-setup").classList.add("hidden");
+    } catch (err) {
+      $("pin-err").textContent = err.message;
+    } finally {
+      $("pin-save").disabled = false;
+    }
+  }
+
   async function start() {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) { showAuth(); return; }
     try {
       const me = await rpc("get_me", { p_token: token });
-      if (me && me.username) { showSpace(me.username); return; }
+      if (me && me.username) { showSpace(me.username); if (me.has_pin !== true) openPinSetup(); return; }
     } catch (e) {}
     localStorage.removeItem(TOKEN_KEY);
     showAuth();
@@ -1548,6 +1589,8 @@
   $("tab-login").addEventListener("click", () => setMode("login"));
   $("tab-signup").addEventListener("click", () => setMode("signup"));
   $("submit").addEventListener("click", submit);
+  $("pin-save").addEventListener("click", savePin);
+  $("pin-skip").addEventListener("click", () => $("pin-setup").classList.add("hidden"));
   $("logout").addEventListener("click", logout);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !$("auth").classList.contains("hidden")) submit();
